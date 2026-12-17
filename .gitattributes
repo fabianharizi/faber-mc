@@ -1,0 +1,8 @@
+# Store and check out text files with LF line endings on every OS, so
+# Windows, macOS and Linux (and Prettier/rustfmt) all see the same files.
+* text=auto eol=lf
+
+# Windows-only scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

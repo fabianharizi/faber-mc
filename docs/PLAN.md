@@ -45,15 +45,20 @@ Goal: answer the risky questions before building UI on top of them.
 
 ### 0.5 Sidecar + CI
 
-- Register `playitd` as a Tauri sidecar (`externalBin`, one binary per target triple).
-- Add a script that downloads the right `playitd` binaries for building.
-- Add a GitHub Actions matrix (Windows, macOS, Linux) that builds the app with `tauri-action`.
+- Register `playitd` as a Tauri sidecar (`externalBin`, one binary per target triple). ✅
+- `pnpm fetch:playit` downloads a pinned, checksum-verified `playitd` (Windows for now). ✅
+- A GitHub Actions **check** on every push and pull request:
+  - **Windows, macOS, Linux:** type-check and build the frontend, then `cargo clippy` the backend. It only compiles; nothing is tested on macOS or Linux yet.
+  - **Linux only:** ESLint, Prettier and `rustfmt` (the results are the same on every OS).
+  - On macOS and Linux an empty placeholder stands in for `playitd`, because the real binaries for them come in Step 6.
+
+**Platform decision:** develop and test on Windows only for now. CI makes sure the code keeps compiling on macOS and Linux. Real support for them (agent binaries, testing, installers) is part of Step 6.
 
 **Done when:**
 
-- Spikes A and B work on Windows.
-- CI builds on all three OSes.
-- `docs/spikes/playit.md` records the tunnel decision.
+- Spikes A and B work on Windows. ✅
+- The CI check passes on all three OSes.
+- `docs/spikes/playit.md` records the tunnel decision. ✅
 
 ---
 
@@ -180,6 +185,10 @@ See "Sharing" in ARCHITECTURE.md for the comparison table the UI is based on.
 
 ## Step 6: Release readiness
 
+- **macOS and Linux support** (deferred from Step 0.5):
+  - Find the `playitd` binary for each OS (inside `playit-macos-universal.tar.gz`; which `playit-linux-*` asset contains it) and add them to `fetch-playit.mjs`.
+  - Remove the CI placeholder.
+  - Test everything on real macOS and Linux machines or VMs: Java runtime download and extraction, process cleanup, file permissions, the tunnel.
 - **Installers:** MSI/NSIS for Windows, DMG for macOS, and AppImage, `.deb` and `.rpm` for Linux.
 - **Auto-updater:** Tauri's updater plugin, with its own signing key stored as a CI secret, and update files published on GitHub Releases.
 - **Code signing:**

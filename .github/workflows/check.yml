@@ -1,0 +1,82 @@
+# Compile check on every push / PR: makes sure the app keeps building on
+# Windows, macOS and Linux even though day-to-day testing happens on Windows.
+# It does not produce installers (that's Step 6 in docs/PLAN.md).
+name: Check
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same branch cancels the older, still-running check.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint and format check (Linux only; same result on every OS)
+        if: runner.os == 'Linux'
+        run: |
+          pnpm lint
+          pnpm format:check
+          cd src-tauri && cargo fmt --check
+
+      # Type-checks the frontend and creates dist/, which the Rust build embeds.
+      - run: pnpm build
+
+      - name: Get the playit agent (Windows)
+        if: runner.os == 'Windows'
+        run: pnpm fetch:playit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # Tauri refuses to build if a sidecar file is missing. The real macOS and
+      # Linux playitd binaries come in Step 6; until then an empty placeholder
+      # is enough to compile.
+      - name: Placeholder playit agent (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          mkdir -p src-tauri/binaries
+          touch "src-tauri/binaries/playitd-$triple"
+          chmod +x "src-tauri/binaries/playitd-$triple"
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
