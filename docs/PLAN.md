@@ -1,0 +1,175 @@
+# Implementation Plan
+
+Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Each step ends with a **Done when** check. Don't start a step until the previous one passes.
+
+---
+
+## Step 0: Foundations & spikes
+
+Goal: answer the risky questions before building UI on top of them.
+
+### 0.1 Tooling
+- Install Rust (`rustup`), Node.js LTS, and a package manager (pnpm or npm).
+- Install the Tauri prerequisites for each platform:
+  - **Windows:** MSVC Build Tools + WebView2 (WebView2 ships with Windows 10/11)
+  - **macOS:** Xcode Command Line Tools
+  - **Linux:** `webkit2gtk-4.1`, `libayatana-appindicator`, `librsvg` and related packages
+- Testing on all three OSes: develop on Windows, and use GitHub Actions to build and smoke-test on macOS and Linux. A Linux VM helps with manual testing.
+
+### 0.2 Project scaffold
+- `git init` and add a `.gitignore`.
+- `create-tauri-app` with the React + TypeScript (Vite) template.
+- Set the app identifier, name and window size in `tauri.conf.json`.
+- Set up lint and formatting: ESLint + Prettier for the frontend, `rustfmt` + `clippy` for the backend.
+
+### 0.3 Spike A: run a Minecraft server from Rust
+- A Tauri command that:
+  1. Downloads the Mojang version manifest, picks one version and downloads `server.jar` (SHA-1 verified).
+  2. Downloads the matching Temurin JRE through the Adoptium API (SHA-256 verified) and extracts it.
+  3. Writes `eula.txt` after a confirmation button in the UI.
+  4. Spawns Java, streams stdout to the UI as events, and accepts console input.
+  5. Stops the server cleanly with `stop`.
+- Bare-bones UI: a log box, an input field and Start/Stop buttons.
+
+### 0.4 Spike B: playit.gg
+- Download `playitd` for the current OS and run `playitd --ipc stdio --secret-path …`.
+- Walk through the claim flow and write down what the user has to do. Can they claim as a guest?
+- Log the IPC messages (hello, status, subscribe) to learn the protocol.
+- Try creating a TCP and a UDP tunnel through the HTTP API using the agent secret.
+- Connect a real Minecraft client through the tunnel to the server from Spike A.
+- Write the results to `docs/spikes/playit.md`. Decide between Plan A (tunnels created by the app through the API) and Plan B (user creates them on the playit dashboard).
+
+### 0.5 Sidecar + CI
+- Register `playitd` as a Tauri sidecar (`externalBin`, one binary per target triple).
+- Add a script that downloads the right `playitd` binaries for building.
+- Add a GitHub Actions matrix (Windows, macOS, Linux) that builds the app with `tauri-action`.
+
+**Done when:**
+- Spikes A and B work on Windows.
+- CI builds on all three OSes.
+- `docs/spikes/playit.md` records the tunnel decision.
+
+---
+
+## Step 1: App skeleton
+
+- Data directory layout: `servers/`, `runtimes/`, `cache/`, `tunnel/`.
+- `settings.json` for global settings, `server.json` per server, with the shared types kept in one place.
+- Rust: `ServerStore` with create, list, get, update and delete.
+- Frontend:
+  - Routing with pages for the server list, server detail, create wizard and settings.
+  - A typed API layer around `invoke` and `listen`.
+  - TanStack Query for backend data, and a small store (Zustand) for UI state.
+- Choose a UI kit (shadcn/ui + Tailwind is a good default) and add a dark theme.
+- Error handling: Rust errors are serialized to the UI and shown as toasts.
+
+**Done when:** you can create, rename and delete servers in the UI (nothing runs yet), and they're still there after restarting the app.
+
+---
+
+## Step 2: Vanilla end-to-end
+
+- **`Downloader`:** a shared cache keyed by hash, checksum verification, progress events and retry.
+- **`JavaManager`:**
+  - Read the required major Java version from the Mojang manifest.
+  - Download and cache it per major version.
+  - Handle macOS's `Contents/Home` folder layout.
+- **`VanillaProvider`:** list versions (releases, with snapshots behind a toggle) and install.
+- **`ServerManager`:**
+  - The state machine (Stopped → Installing → Starting → Running → Stopping, plus Crashed).
+  - A buffer that keeps recent log lines.
+  - Graceful stop with a timeout before killing the process.
+- **Orphan protection:** Job Object on Windows, `PR_SET_PDEATHSIG` on Linux, and a watchdog on macOS.
+- **Log parser:** detect the server being ready (`Done (`), player join and leave, and "port in use".
+- **Ports:** assign a free one automatically and check it again before every start.
+- **EULA:** a dialog with a link to Mojang's EULA.
+- **UI:**
+  - Create wizard: name → version → RAM → create.
+  - Detail page: status, console and player list.
+- **Closing the app:** prompt the user if servers are still running, then stop them all cleanly.
+
+**Done when:** a brand-new user can create a Vanilla server and join it from Minecraft on `localhost` without installing Java and without touching a terminal.
+
+---
+
+## Step 3: Paper, Fabric & server settings
+
+- **`PaperProvider`:** use the PaperMC downloads API, check the current endpoint first, and verify downloads with SHA-256.
+- **`FabricProvider`:** download the server launcher jar from Fabric's meta API, with loader and installer version selection.
+- Wizard: add a platform step (Vanilla, Paper or Fabric). Versions are filtered by what each platform supports.
+- **`server.properties` editor:**
+  - Parse it while keeping comments, line order and unknown keys.
+  - A form for common settings: MOTD, gamemode, difficulty, max players, whitelist, PvP, view distance, `online-mode`.
+  - An "Advanced" view showing all keys.
+- RAM slider plus optional custom JVM arguments, with sensible defaults (Aikar's flags for Paper).
+- Open the server folder in the system file manager.
+- Upgrade a server's version, with a warning to take a backup first.
+
+**Done when:** you can create, configure and play on Vanilla, Paper and Fabric servers for several Minecraft versions, including ones that need Java 8, 17 and 21+.
+
+---
+
+## Step 4: Tunnel integration
+
+- `TunnelProvider` trait plus a `PlayitProvider` implementation.
+- Start `playitd` as a sidecar on demand, and keep it running while any shared server is running.
+- **First-time setup:**
+  - Show the claim link and open it in the browser.
+  - Wait for the claim to finish.
+  - Store the secret file safely.
+- **Per server:**
+  - A "Share online" toggle that makes sure a TCP tunnel to that server's port exists (Plan A or B from Step 0).
+  - Show the public address with a copy button.
+- **Security nudges:**
+  - Warn if `online-mode=false`.
+  - Offer to turn the whitelist on when sharing is first enabled.
+  - Add a simple whitelist manager.
+- Show the tunnel status (connecting, online, error) with clear error messages.
+
+**Done when:** a friend on another network can join with only the copied address, and the server owner did nothing on their router or in a terminal.
+
+---
+
+## Step 5: Bedrock crossplay
+
+- A "Allow Bedrock players" toggle, available on Paper and Fabric.
+- **Paper:** install Geyser and Floodgate (the spigot builds) from `download.geysermc.org`, verified with SHA-256.
+- **Fabric:** install the Geyser and Floodgate Fabric builds plus the Fabric API mod from Modrinth.
+- Set Geyser's config: Bedrock port (auto-assigned) and `auth-type: floodgate`.
+- Add a UDP tunnel for the Bedrock port and show both addresses: Java (address) and Bedrock (address + port).
+- In the UI, explain the limitations: version support, content mods, and consoles.
+- Keep Geyser and Floodgate updated when the server version changes.
+
+**Done when:** a Bedrock client (phone or Windows) and a Java client can play together through the tunnels.
+
+---
+
+## Step 6: Release readiness
+
+- **Installers:** MSI/NSIS for Windows, DMG for macOS, and AppImage, `.deb` and `.rpm` for Linux.
+- **Auto-updater:** Tauri's updater plugin, with its own signing key stored as a CI secret, and update files published on GitHub Releases.
+- **Code signing:**
+  - **Windows:** apply to SignPath Foundation (free for open-source projects). Ship unsigned until accepted.
+  - **macOS:** ship unsigned to start, with "how to open" instructions. Sign and notarize once there's a real user base ($99/yr).
+  - **Linux:** no signing needed.
+- **Distribution:**
+  - A GitHub Releases page.
+  - winget and Scoop manifests.
+  - Later, Flathub.
+- **App basics:** crash and error logs in the data directory, an "Export logs" button, and an About page with licenses (Mojang EULA notice, playit BSD-2 license, third-party notices).
+- **Docs:** a README with screenshots and a troubleshooting page.
+
+**Done when:** a non-technical tester on each OS can download the app, install it and host a shared server using only the README.
+
+---
+
+## Step 7: After v1 (in rough priority order)
+
+1. Backups: manual plus scheduled, with retention limits and restore.
+2. Modrinth browser: search and install plugins and mods matched to the server's platform and version, with update checks.
+3. Forge / NeoForge providers using their installers in headless mode.
+4. Resource stats: CPU and RAM per server, plus TPS from the logs.
+5. Scheduled restarts and automatic restart on crash.
+6. Import an existing server folder.
+7. A custom frp relay provider.
+8. Velocity proxy networks.
