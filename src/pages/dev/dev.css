@@ -1,0 +1,116 @@
+/* Styles for the temporary Dev page only (everything is scoped to .spike so
+   it can't affect the rest of the app). Removed together with the page. */
+
+.spike h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.spike h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.spike section {
+  margin-bottom: 1.5rem;
+}
+
+.spike .row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.spike .grow {
+  flex: 1;
+}
+
+.spike button,
+.spike input,
+.spike select {
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--secondary);
+  color: inherit;
+}
+
+.spike button:disabled,
+.spike input:disabled,
+.spike select:disabled {
+  opacity: 0.5;
+}
+
+.spike a {
+  text-decoration: underline;
+}
+
+.spike .muted {
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+
+.spike .console {
+  height: 420px;
+  overflow: auto;
+  background: #0d0f12;
+  color: #e6e6e6;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.75rem;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.spike .status {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  background: var(--muted);
+}
+
+.spike .status-running {
+  background: #1f5131;
+  color: #fff;
+}
+
+.spike .status-starting,
+.spike .status-stopping {
+  background: #5a4a1a;
+  color: #fff;
+}
+
+.spike .status-crashed {
+  background: #6a2323;
+  color: #fff;
+}
+
+.spike .address-box {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.spike .address {
+  font-size: 1.15rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--muted);
+  border-radius: 4px;
+  user-select: all;
+}
+
+.spike .notice {
+  color: #c99a2e;
+  font-size: 0.9rem;
+}
+
+.spike .error {
+  color: var(--destructive);
+  white-space: pre-wrap;
+}

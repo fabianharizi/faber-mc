@@ -74,7 +74,9 @@ Goal: answer the risky questions before building UI on top of them.
 - Choose a UI kit (shadcn/ui + Tailwind is a good default) and add a dark theme.
 - Error handling: Rust errors are serialized to the UI and shown as toasts.
 
-**Done when:** you can create, rename and delete servers in the UI (nothing runs yet), and they're still there after restarting the app.
+**Done when:** you can create, rename and delete servers in the UI (nothing runs yet), and they're still there after restarting the app. ✅
+
+**Notes from building it:** Zustand and a global `settings.json` aren't needed yet. The theme is stored in the webview's localStorage. They come back when something needs them. The Step 0 experiments live on a temporary **Dev** page until Steps 2 and 4 replace them.
 
 ---
 

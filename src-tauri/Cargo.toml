@@ -24,6 +24,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Error handling: `anyhow::Result` lets any error type bubble up with `?`.
 anyhow = "1"
+# Typed errors the UI can tell apart (not found / invalid input / internal).
+thiserror = "2"
+# Unique server ids (also folder names).
+uuid = { version = "1", features = ["v4"] }
 # Async runtime (Tauri already uses tokio internally); we need processes, files and timers.
 tokio = { version = "1", features = ["process", "io-util", "fs", "time", "sync", "macros"] }
 # HTTP client for downloads.

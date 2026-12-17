@@ -23,5 +23,11 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },
+  {
+    // shadcn's generated components export style helpers next to components,
+    // and these setup files aren't hot-reloaded components anyway.
+    files: ["src/components/ui/**", "src/main.tsx", "src/router.tsx"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
   prettier,
 );

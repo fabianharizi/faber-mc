@@ -1,4 +1,4 @@
-// Spike B UI: run the bundled playit agent and show the tunnel address.
+// Dev page: run the bundled playit agent and show the tunnel address.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
