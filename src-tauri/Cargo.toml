@@ -22,6 +22,21 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Error handling: `anyhow::Result` lets any error type bubble up with `?`.
+anyhow = "1"
+# Async runtime (Tauri already uses tokio internally); we need processes, files and timers.
+tokio = { version = "1", features = ["process", "io-util", "fs", "time", "sync", "macros"] }
+# HTTP client for downloads.
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+futures-util = "0.3"
+# Checksums: Mojang publishes SHA-1, Adoptium publishes SHA-256.
+sha1 = "0.10"
+sha2 = "0.10"
+hex = "0.4"
+# Extracting Java runtimes: .zip on Windows, .tar.gz on macOS/Linux.
+zip = "2"
+flate2 = "1"
+tar = "0.4"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

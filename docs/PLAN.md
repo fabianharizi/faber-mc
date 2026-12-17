@@ -9,6 +9,7 @@ Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Each step ends with a **Done wh
 Goal: answer the risky questions before building UI on top of them.
 
 ### 0.1 Tooling
+
 - Install Rust (`rustup`), Node.js LTS, and a package manager (pnpm or npm).
 - Install the Tauri prerequisites for each platform:
   - **Windows:** MSVC Build Tools + WebView2 (WebView2 ships with Windows 10/11)
@@ -17,12 +18,14 @@ Goal: answer the risky questions before building UI on top of them.
 - Testing on all three OSes: develop on Windows, and use GitHub Actions to build and smoke-test on macOS and Linux. A Linux VM helps with manual testing.
 
 ### 0.2 Project scaffold
+
 - `git init` and add a `.gitignore`.
 - `create-tauri-app` with the React + TypeScript (Vite) template.
 - Set the app identifier, name and window size in `tauri.conf.json`.
 - Set up lint and formatting: ESLint + Prettier for the frontend, `rustfmt` + `clippy` for the backend.
 
 ### 0.3 Spike A: run a Minecraft server from Rust
+
 - A Tauri command that:
   1. Downloads the Mojang version manifest, picks one version and downloads `server.jar` (SHA-1 verified).
   2. Downloads the matching Temurin JRE through the Adoptium API (SHA-256 verified) and extracts it.
@@ -32,6 +35,7 @@ Goal: answer the risky questions before building UI on top of them.
 - Bare-bones UI: a log box, an input field and Start/Stop buttons.
 
 ### 0.4 Spike B: playit.gg
+
 - Download `playitd` for the current OS and run `playitd --ipc stdio --secret-path …`.
 - Walk through the claim flow and write down what the user has to do. Can they claim as a guest?
 - Log the IPC messages (hello, status, subscribe) to learn the protocol.
@@ -40,11 +44,13 @@ Goal: answer the risky questions before building UI on top of them.
 - Write the results to `docs/spikes/playit.md`. Decide between Plan A (tunnels created by the app through the API) and Plan B (user creates them on the playit dashboard).
 
 ### 0.5 Sidecar + CI
+
 - Register `playitd` as a Tauri sidecar (`externalBin`, one binary per target triple).
 - Add a script that downloads the right `playitd` binaries for building.
 - Add a GitHub Actions matrix (Windows, macOS, Linux) that builds the app with `tauri-action`.
 
 **Done when:**
+
 - Spikes A and B work on Windows.
 - CI builds on all three OSes.
 - `docs/spikes/playit.md` records the tunnel decision.

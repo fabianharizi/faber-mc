@@ -4,16 +4,16 @@ A cross-platform desktop app for creating, running and sharing Minecraft servers
 
 ## Decisions
 
-| Topic | Decision |
-|---|---|
-| Platforms | Windows, macOS, Linux |
-| Shell | Tauri v2 |
-| Backend | Rust (`tokio`, `reqwest`, `serde`, `sha1`/`sha2`, `zip`/`tar`) |
-| Frontend | React + TypeScript + Vite |
-| Tunnel | playit.gg agent (`playitd`), bundled as a Tauri sidecar |
-| v1 platforms | Vanilla, Paper, Fabric |
-| v1 extras | Automatic Java downloads, Geyser + Floodgate toggle (Bedrock crossplay) |
-| Later | Forge / NeoForge, Modrinth plugin/mod browser, backups, custom frp relay |
+| Topic        | Decision                                                                 |
+| ------------ | ------------------------------------------------------------------------ |
+| Platforms    | Windows, macOS, Linux                                                    |
+| Shell        | Tauri v2                                                                 |
+| Backend      | Rust (`tokio`, `reqwest`, `serde`, `sha1`/`sha2`, `zip`/`tar`)           |
+| Frontend     | React + TypeScript + Vite                                                |
+| Tunnel       | playit.gg agent (`playitd`), bundled as a Tauri sidecar                  |
+| v1 platforms | Vanilla, Paper, Fabric                                                   |
+| v1 extras    | Automatic Java downloads, Geyser + Floodgate toggle (Bedrock crossplay)  |
+| Later        | Forge / NeoForge, Modrinth plugin/mod browser, backups, custom frp relay |
 
 ## High-level structure
 
@@ -76,17 +76,17 @@ minecraft-server-gui/
 {
   "id": "uuid",
   "name": "Survival with friends",
-  "platform": "paper",          // vanilla | paper | fabric
+  "platform": "paper", // vanilla | paper | fabric
   "mcVersion": "1.21.4",
-  "build": "232",                // paper build / fabric loader version, if relevant
-  "javaMajor": 21,               // resolved from Mojang manifest
+  "build": "232", // paper build / fabric loader version, if relevant
+  "javaMajor": 21, // resolved from Mojang manifest
   "memoryMb": 4096,
   "jvmArgs": [],
   "port": 25565,
   "bedrock": { "enabled": true, "port": 19132 },
   "tunnel": { "enabled": true, "javaTunnelId": null, "bedrockTunnelId": null },
   "eulaAccepted": true,
-  "createdAt": "…"
+  "createdAt": "…",
 }
 ```
 
@@ -102,12 +102,12 @@ trait Provider {
 // LaunchSpec = which jar to run + any extra args
 ```
 
-| Provider | Source | Checksum |
-|---|---|---|
-| Vanilla | Mojang version manifest (`piston-meta.mojang.com`) | SHA-1 from manifest |
-| Paper | PaperMC downloads API (Fill v3; verify current endpoint) | SHA-256 from API |
-| Fabric | `meta.fabricmc.net` server launcher jar | none published, so pin versions |
-| Geyser/Floodgate | `download.geysermc.org` (spigot / fabric builds) | SHA-256 from API |
+| Provider         | Source                                                   | Checksum                        |
+| ---------------- | -------------------------------------------------------- | ------------------------------- |
+| Vanilla          | Mojang version manifest (`piston-meta.mojang.com`)       | SHA-1 from manifest             |
+| Paper            | PaperMC downloads API (Fill v3; verify current endpoint) | SHA-256 from API                |
+| Fabric           | `meta.fabricmc.net` server launcher jar                  | none published, so pin versions |
+| Geyser/Floodgate | `download.geysermc.org` (spigot / fabric builds)         | SHA-256 from API                |
 
 Fabric + Geyser also needs the **Fabric API** mod (from Modrinth).
 
@@ -134,11 +134,13 @@ States: `Stopped → Installing → Starting → Running → Stopping → Stoppe
 ## Tunnel (playit.gg)
 
 What's confirmed so far:
+
 - The agent is open source (BSD-2-Clause; double-check LICENSE.txt before shipping). Builds exist for Windows x64, macOS (universal) and Linux x64/arm64.
 - `playitd --ipc stdio --secret-path <file>` runs headless and is controlled through newline-delimited JSON over stdio. That fits a Tauri sidecar well.
 - Setup uses a one-time claim: the user opens a link in the browser and approves.
 
 What's not confirmed yet, so spike it before building the UI:
+
 - Whether guest accounts work, or whether a playit account is required.
 - **Creating tunnels from code.** playit's HTTP API is used by community tools with the agent secret, but it isn't officially documented and its schema has changed before.
   - Plan A: create the TCP (Java) and UDP (Bedrock) tunnels through the API.
