@@ -1,12 +1,14 @@
-//! Spike A: install and run one vanilla server from the UI.
+//! Spikes A + B: install and run one vanilla server from the UI, and show
+//! its playit.gg tunnel address.
 //!
 //! Each `#[tauri::command]` function can be called from React with
 //! `invoke("name", { args })`. Long-running work reports back through events
-//! (`download-progress`, `server-log`, `server-status`).
+//! (`download-progress`, `server-log`, `server-status`, `playit-update`).
 
 mod download;
 mod java;
 mod mojang;
+mod playit;
 mod server;
 
 use std::path::PathBuf;
@@ -164,19 +166,40 @@ async fn stop_server(app: AppHandle) -> CmdResult<()> {
     server::stop(&app).await.map_err(to_message)
 }
 
+#[tauri::command]
+async fn playit_start(app: AppHandle) -> CmdResult<()> {
+    playit::start(&app).await.map_err(to_message)
+}
+
+#[tauri::command]
+async fn playit_stop(app: AppHandle) -> CmdResult<()> {
+    playit::stop(&app).await;
+    Ok(())
+}
+
+/// The latest known tunnel state, for when the page (re)loads.
+#[tauri::command]
+fn playit_status(state: State<'_, playit::PlayitState>) -> playit::PlayitView {
+    state.current_view()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(SpikeState::default())
         .manage(server::ServerState::default())
+        .manage(playit::PlayitState::default())
         .invoke_handler(tauri::generate_handler![
             list_versions,
             prepare_server,
             accept_eula,
             start_server,
             send_command,
-            stop_server
+            stop_server,
+            playit_start,
+            playit_stop,
+            playit_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

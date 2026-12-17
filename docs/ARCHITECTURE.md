@@ -84,7 +84,11 @@ minecraft-server-gui/
   "jvmArgs": [],
   "port": 25565,
   "bedrock": { "enabled": true, "port": 19132 },
-  "tunnel": { "enabled": true, "javaTunnelId": null, "bedrockTunnelId": null },
+  "sharing": {
+    "method": "playit", // playit | portForward | lan
+    "playit": { "javaTunnelId": null, "bedrockTunnelId": null },
+    "portForward": { "mode": "upnp" }, // upnp | manual
+  },
   "eulaAccepted": true,
   "createdAt": "…",
 }
@@ -131,7 +135,36 @@ States: `Stopped → Installing → Starting → Running → Stopping → Stoppe
 - **Ports**: assign the next free port automatically when creating a server, and check again before every start.
 - **EULA**: show an explicit dialog with a link to Mojang's EULA. Write `eula.txt` only after the user accepts.
 
-## Tunnel (playit.gg)
+## Sharing: how friends connect
+
+Each server has a **sharing method** that the user picks, with the pros and cons shown in the UI:
+
+|                          | **playit.gg tunnel** (recommended)                                                      | **Port forwarding**                                                               | **Local network only**             |
+| ------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
+| Who can join             | Anyone with the address                                                                 | Anyone with the address                                                           | Only devices on the same Wi-Fi/LAN |
+| Your home IP             | Hidden                                                                                  | **Visible** to every player                                                       | Not exposed                        |
+| Router setup             | None                                                                                    | Automatic (UPnP) if the router allows it, otherwise manual                        | None                               |
+| Works on any network     | Yes, including mobile hotspots, dorms and ISPs that use CGNAT                           | **No.** It fails behind CGNAT, which is common, and on networks you don't control | Yes                                |
+| Speed / ping             | Small extra delay (traffic goes through playit's relay)                                 | Best, because players connect directly                                            | Best                               |
+| Depends on a third party | Yes: needs a playit.gg account (one-time claim), and if playit is down, sharing is down | No                                                                                | No                                 |
+| Attack exposure          | DDoS hits playit's network, not your home                                               | DDoS and port scans hit your home connection directly                             | None                               |
+| Address                  | Stable (e.g. `name.joinmc.link`)                                                        | Your public IP, which can change                                                  | Your local IP                      |
+
+The default is **playit.gg**. Port forwarding sits under "Advanced", for users who want direct connections and know their network allows it.
+
+### Port forwarding design
+
+- **Automatic (UPnP):** use the `igd-next` crate to find the router and map the server port. That's TCP for Java, plus UDP for Bedrock when that's enabled. Mappings are added when the server starts and **removed when it stops**, so nothing stays open by accident. They use a lease time, so a crash doesn't leave them open forever either.
+- **Detect when it can't work:** compare the router's external IP with the real public IP. If the router reports a private or CGNAT address (`100.64.0.0/10`, `10/8`, …), or the two differ, tell the user port forwarding won't work on this network and suggest playit.
+- **Manual fallback:** if UPnP is off or unsupported, show step-by-step instructions with the exact values to enter (local IP, port, protocol), plus a "Check again" button.
+- **OS firewall:**
+  - **Windows:** Windows asks the first time Java opens a port. Offer to create the firewall rule in advance; this shows one admin (UAC) prompt.
+  - **macOS:** macOS shows its own firewall prompt.
+  - **Linux:** usually nothing to do.
+- **Reachability test (optional):** ask an outside service to connect back to the public address. Get the user's consent first, because that service sees their IP.
+- **Address:** show `public-ip:port` with a copy button and a note that home IPs can change. Dynamic DNS support is a possible later addition.
+
+### playit.gg tunnel
 
 What's confirmed so far:
 
@@ -146,9 +179,11 @@ What's not confirmed yet, so spike it before building the UI:
   - Plan A: create the TCP (Java) and UDP (Bedrock) tunnels through the API.
   - Plan B: open playit's dashboard so the user creates them there, then let the app read the tunnels back.
 
-Design it behind a `TunnelProvider` trait (start, stop, status, ensure_tunnel(kind, local_port) → public address) so frp or other providers can be added later.
+### Common interface
 
-**Security defaults still apply:** keep `online-mode=true` and make the whitelist easy to reach. The tunnel hides the user's IP, but the server is still public.
+All methods sit behind one `SharingMethod` trait: `start(server) → Vec<PublicAddress>`, `stop(server)`, `status()`, `preflight() → Result<(), Problem>`. playit, UPnP/manual port forwarding and LAN-only each implement it, and frp or other options can be added later.
+
+**Security defaults apply to every method:** keep `online-mode=true`, make the whitelist easy to reach, and nudge users to turn it on when they first share a server. Any method that isn't LAN-only makes the server public.
 
 ## Milestones
 
@@ -160,7 +195,7 @@ The detailed tasks and "done when" checks for each step are in [PLAN.md](PLAN.md
 1. **Skeleton:** Tauri + React app, data directory, create/list/delete servers (no running yet).
 2. **Vanilla end-to-end:** Java manager, install, start/stop, live console, EULA dialog.
 3. **Paper + Fabric providers**, plus a form editor for `server.properties`.
-4. **Tunnel integration:** claim flow, a "Share" toggle per server, and a copyable address.
+4. **Sharing:** a method picker with pros and cons, the playit tunnel (claim flow), port forwarding (UPnP + manual), LAN-only, and a copyable address.
 5. **Bedrock toggle:** install Geyser + Floodgate (+ Fabric API), and add a UDP tunnel.
 6. **Release work:** installers, auto-updater, code signing.
    - macOS notarization needs an Apple Developer account (~$99/yr).
@@ -170,5 +205,6 @@ The detailed tasks and "done when" checks for each step are in [PLAN.md](PLAN.md
 ## Open risks
 
 - playit's tunnel API isn't officially documented and may change. The trait and Plan B mitigate this.
+- Port forwarding can't be fixed by the app on CGNAT networks or routers with UPnP turned off. The app has to detect that and say so clearly instead of failing silently.
 - Forge/NeoForge installs are fragile (installer output varies by version), which is why they come later.
 - Unsigned builds trigger OS warnings, which goes against the "no hassle for players" goal.

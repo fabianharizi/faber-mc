@@ -1,10 +1,15 @@
-// Spike A UI: pick a version, download, accept EULA, start/stop, console.
-// Deliberately bare-bones; the real UI starts in Step 1.
+// Spike A + B UI: pick a version, download, accept EULA, start/stop, console,
+// and the playit.gg tunnel address. Deliberately bare-bones; the real UI
+// starts in Step 1.
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import PlayitPanel from "./PlayitPanel";
 import "./App.css";
+
+/** Vanilla's default port; the spike doesn't change it. */
+const SERVER_PORT = 25565;
 
 type McVersion = { id: string; kind: string };
 type Status = "stopped" | "starting" | "running" | "stopping" | "crashed";
@@ -210,6 +215,8 @@ export default function App() {
           </button>
         </form>
       </section>
+
+      {IN_TAURI && <PlayitPanel serverPort={SERVER_PORT} />}
     </main>
   );
 }

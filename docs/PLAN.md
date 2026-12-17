@@ -115,24 +115,52 @@ Goal: answer the risky questions before building UI on top of them.
 
 ---
 
-## Step 4: Tunnel integration
+## Step 4: Sharing (playit.gg tunnel, port forwarding, LAN)
 
-- `TunnelProvider` trait plus a `PlayitProvider` implementation.
-- Start `playitd` as a sidecar on demand, and keep it running while any shared server is running.
+See "Sharing" in ARCHITECTURE.md for the comparison table the UI is based on.
+
+### 4.1 Method picker
+
+- A `SharingMethod` trait, with the setting stored per server in `server.json`.
+- A "How will friends connect?" picker on the server page: three cards (playit.gg, port forwarding, local network only). Each card has a short pros/cons list, and a "Recommended" badge on playit.
+- Switching methods while the server is running: stop the old method and start the new one, without restarting the server.
+
+### 4.2 playit.gg tunnel
+
+- Start `playitd` as a sidecar on demand, and keep it running while any server that uses playit is running.
 - **First-time setup:**
   - Show the claim link and open it in the browser.
   - Wait for the claim to finish.
   - Store the secret file safely.
-- **Per server:**
-  - A "Share online" toggle that makes sure a TCP tunnel to that server's port exists (Plan A or B from Step 0).
-  - Show the public address with a copy button.
-- **Security nudges:**
-  - Warn if `online-mode=false`.
-  - Offer to turn the whitelist on when sharing is first enabled.
-  - Add a simple whitelist manager.
+- Make sure a TCP tunnel to that server's port exists (Plan A or B from Step 0).
 - Show the tunnel status (connecting, online, error) with clear error messages.
 
-**Done when:** a friend on another network can join with only the copied address, and the server owner did nothing on their router or in a terminal.
+### 4.3 Port forwarding
+
+- **UPnP** (`igd-next`): map the port on start, remove it on stop, and use a lease time.
+- **CGNAT / unsupported-router detection:** if forwarding can't work on this network, say so clearly and offer to switch to playit.
+- **Manual mode:** step-by-step instructions with the exact values (local IP, port, TCP/UDP) and a "Check again" button.
+- **Windows:** an optional "Allow through firewall" button (one admin prompt).
+- **Optional reachability test** through an outside service, after asking for consent.
+- **Address:** show `public-ip:port`, with a note that home IPs can change.
+
+### 4.4 Local network only
+
+- Show the LAN address (`192.168.x.x:port`). Don't touch the router or start a tunnel.
+
+### 4.5 Shared for all methods
+
+- The address shown with a copy button.
+- **Security nudges:**
+  - Warn if `online-mode=false`.
+  - Offer to turn the whitelist on the first time a server is shared publicly.
+  - Add a simple whitelist manager.
+
+**Done when:**
+
+- With playit, a friend on another network can join with only the copied address, and the owner did nothing on their router or in a terminal.
+- With port forwarding on a UPnP-capable router, the same works with a direct connection.
+- On a network where port forwarding can't work, the app says so and offers playit.
 
 ---
 
@@ -142,11 +170,11 @@ Goal: answer the risky questions before building UI on top of them.
 - **Paper:** install Geyser and Floodgate (the spigot builds) from `download.geysermc.org`, verified with SHA-256.
 - **Fabric:** install the Geyser and Floodgate Fabric builds plus the Fabric API mod from Modrinth.
 - Set Geyser's config: Bedrock port (auto-assigned) and `auth-type: floodgate`.
-- Add a UDP tunnel for the Bedrock port and show both addresses: Java (address) and Bedrock (address + port).
+- Share the Bedrock port with the server's chosen method: a UDP tunnel with playit, or a UDP port mapping with port forwarding. Show both addresses: Java (address) and Bedrock (address + port).
 - In the UI, explain the limitations: version support, content mods, and consoles.
 - Keep Geyser and Floodgate updated when the server version changes.
 
-**Done when:** a Bedrock client (phone or Windows) and a Java client can play together through the tunnels.
+**Done when:** a Bedrock client (phone or Windows) and a Java client can play together, using both playit and port forwarding.
 
 ---
 
