@@ -101,7 +101,13 @@ Goal: answer the risky questions before building UI on top of them.
   - Detail page: status, console and player list.
 - **Closing the app:** prompt the user if servers are still running, then stop them all cleanly.
 
-**Done when:** a brand-new user can create a Vanilla server and join it from Minecraft on `localhost` without installing Java and without touching a terminal.
+**Done when:** a brand-new user can create a Vanilla server and join it from Minecraft on `localhost` without installing Java and without touching a terminal. ✅
+
+**Notes from building it:**
+- Minecraft 26.x writes joins and leaves as `System chat: <name> joined the game`. The log parser accepts both that and the older format.
+- macOS orphan protection (the watchdog) moved to Step 6, with the rest of the macOS work.
+- Added beyond the plan: a tray icon. Closing the window hides the app to the tray so servers keep running; Settings has a switch to make closing quit instead. That setting lives in `settings.json`, the first global setting the Rust side needs.
+- The Dev page now only holds the playit tunnel test, until Step 4.
 
 ---
 

@@ -1,0 +1,493 @@
+//! Runs Minecraft servers: any number at once, each identified by its id.
+//!
+//! For each server we keep its status, online players, last error and the
+//! most recent console lines, and own its Java process:
+//! - stdin: console commands (`say hi`, `stop`, ...)
+//! - stdout/stderr: console output, forwarded to the UI as `server-log`
+//!   events and scanned for "ready", joins/leaves and errors
+//!
+//! Every state change is sent to the UI as a `server-runtime` event with the
+//! server's full `RuntimeInfo`, so the UI never has to poll.
+
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::path::Path;
+use std::process::{ExitStatus, Stdio};
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
+use tokio::process::{ChildStdin, Command};
+use tokio::sync::{Mutex, oneshot};
+
+use crate::error::UserError;
+use crate::log_parser::{self, LogEvent};
+use crate::process_guard;
+use crate::store::now_millis;
+
+/// How long `stop` waits for the server to save and exit before killing it.
+const STOP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Console lines kept per server (older ones are dropped).
+const LOG_LINES: usize = 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Stopped,
+    Installing,
+    Starting,
+    Running,
+    Stopping,
+    /// Exited on its own with an error. Behaves like `Stopped` otherwise.
+    Crashed,
+}
+
+impl Status {
+    /// Busy: can't be started, installed or deleted right now.
+    pub fn is_active(self) -> bool {
+        matches!(
+            self,
+            Status::Installing | Status::Starting | Status::Running | Status::Stopping
+        )
+    }
+
+    /// A Java process is running.
+    fn has_process(self) -> bool {
+        matches!(self, Status::Starting | Status::Running | Status::Stopping)
+    }
+}
+
+/// What the UI gets for each server.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeInfo {
+    id: String,
+    status: Status,
+    players: Vec<String>,
+    last_error: Option<String>,
+    /// When the current run started (ms since 1970), for showing uptime.
+    started_at: Option<u64>,
+}
+
+#[derive(Clone, Serialize)]
+struct LogLine {
+    id: String,
+    line: String,
+}
+
+struct Instance {
+    status: Status,
+    players: BTreeSet<String>,
+    last_error: Option<String>,
+    started_at: Option<u64>,
+    log: VecDeque<String>,
+    stdin: Option<ChildStdin>,
+    /// Sending on this makes the monitor task kill the process.
+    kill: Option<oneshot::Sender<()>>,
+    /// The user asked to stop, so a non-zero exit code isn't a crash.
+    stop_requested: bool,
+    /// Counts starts, so a delayed "kill if still running" from an earlier
+    /// run can't hit a newer run of the same server.
+    run: u64,
+}
+
+impl Default for Instance {
+    fn default() -> Self {
+        Instance {
+            status: Status::Stopped,
+            players: BTreeSet::new(),
+            last_error: None,
+            started_at: None,
+            log: VecDeque::new(),
+            stdin: None,
+            kill: None,
+            stop_requested: false,
+            run: 0,
+        }
+    }
+}
+
+impl Instance {
+    fn info(&self, id: &str) -> RuntimeInfo {
+        RuntimeInfo {
+            id: id.to_string(),
+            status: self.status,
+            players: self.players.iter().cloned().collect(),
+            last_error: self.last_error.clone(),
+            started_at: self.started_at,
+        }
+    }
+
+    fn push_log(&mut self, line: String) {
+        if self.log.len() == LOG_LINES {
+            self.log.pop_front();
+        }
+        self.log.push_back(line);
+    }
+}
+
+fn emit_runtime(app: &AppHandle, info: RuntimeInfo) {
+    let _ = app.emit("server-runtime", info);
+}
+
+fn emit_log(app: &AppHandle, id: &str, line: &str) {
+    let _ = app.emit(
+        "server-log",
+        LogLine {
+            id: id.to_string(),
+            line: line.to_string(),
+        },
+    );
+}
+
+fn busy_error(status: Status) -> anyhow::Error {
+    let what = match status {
+        Status::Installing => "is being installed",
+        Status::Starting => "is starting",
+        Status::Running => "is running",
+        Status::Stopping => "is stopping",
+        _ => "is busy",
+    };
+    UserError::Invalid(format!("the server {what}; try again when it's stopped")).into()
+}
+
+fn not_running_error() -> anyhow::Error {
+    UserError::Invalid("the server isn't running".into()).into()
+}
+
+/// Registered with Tauri as managed state; one for the whole app.
+#[derive(Default)]
+pub struct ServerManager {
+    // A tokio `Mutex` (not std's) because we hold it across `.await`s,
+    // e.g. while writing to a server's stdin.
+    servers: Mutex<HashMap<String, Instance>>,
+}
+
+impl ServerManager {
+    pub async fn runtime(&self, id: &str) -> RuntimeInfo {
+        let servers = self.servers.lock().await;
+        servers
+            .get(id)
+            .map(|s| s.info(id))
+            .unwrap_or_else(|| Instance::default().info(id))
+    }
+
+    pub async fn all(&self) -> Vec<RuntimeInfo> {
+        let servers = self.servers.lock().await;
+        servers.iter().map(|(id, s)| s.info(id)).collect()
+    }
+
+    pub async fn log(&self, id: &str) -> Vec<String> {
+        let servers = self.servers.lock().await;
+        servers
+            .get(id)
+            .map(|s| s.log.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub async fn is_active(&self, id: &str) -> bool {
+        let servers = self.servers.lock().await;
+        servers.get(id).is_some_and(|s| s.status.is_active())
+    }
+
+    /// For the window-close handler, which isn't async. If the lock is busy
+    /// right now, something is going on, so we answer "yes" to be safe.
+    pub fn any_active_now(&self) -> bool {
+        match self.servers.try_lock() {
+            Ok(servers) => servers.values().any(|s| s.status.is_active()),
+            Err(_) => true,
+        }
+    }
+
+    // ---- Installing ----------------------------------------------------
+
+    pub async fn begin_install(&self, app: &AppHandle, id: &str) -> Result<()> {
+        let mut servers = self.servers.lock().await;
+        let server = servers.entry(id.to_string()).or_default();
+        if server.status.is_active() {
+            return Err(busy_error(server.status));
+        }
+        server.status = Status::Installing;
+        server.last_error = None;
+        let info = server.info(id);
+        drop(servers); // unlock before emitting
+        emit_runtime(app, info);
+        Ok(())
+    }
+
+    pub async fn end_install(&self, app: &AppHandle, id: &str, error: Option<String>) {
+        let mut servers = self.servers.lock().await;
+        let server = servers.entry(id.to_string()).or_default();
+        server.status = Status::Stopped;
+        server.last_error = error;
+        let info = server.info(id);
+        drop(servers);
+        emit_runtime(app, info);
+    }
+
+    // ---- Starting --------------------------------------------------------
+
+    pub async fn start(
+        &self,
+        app: &AppHandle,
+        id: &str,
+        java: &Path,
+        dir: &Path,
+        memory_mb: u32,
+    ) -> Result<()> {
+        let mut servers = self.servers.lock().await;
+        let server = servers.entry(id.to_string()).or_default();
+        if server.status.is_active() {
+            return Err(busy_error(server.status));
+        }
+
+        let mut cmd = Command::new(java);
+        cmd.arg(format!("-Xmx{memory_mb}M"))
+            .arg(format!("-Xms{}M", memory_mb.min(1024)))
+            // Console text as UTF-8, so non-English chat shows correctly.
+            .args(["-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
+            .args(["-jar", "server.jar", "nogui"])
+            .current_dir(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console popup
+        process_guard::configure(&mut cmd);
+
+        let mut child = cmd
+            .spawn()
+            .with_context(|| format!("could not start Java at {}", java.display()))?;
+        process_guard::attach(&child);
+
+        let stdout = child.stdout.take().context("no stdout pipe")?;
+        let stderr = child.stderr.take().context("no stderr pipe")?;
+        let (kill_tx, kill_rx) = oneshot::channel::<()>();
+
+        server.status = Status::Starting;
+        server.players.clear();
+        server.last_error = None;
+        server.started_at = Some(now_millis());
+        server.stdin = child.stdin.take();
+        server.kill = Some(kill_tx);
+        server.stop_requested = false;
+        server.run += 1;
+        server.log.clear();
+        let info = server.info(id);
+        drop(servers);
+        emit_runtime(app, info);
+
+        spawn_log_reader(app.clone(), id.to_string(), stdout);
+        spawn_log_reader(app.clone(), id.to_string(), stderr);
+
+        // Monitor task: owns the process and waits for it to exit (or for a
+        // kill request), then records how it ended.
+        let (app, id) = (app.clone(), id.to_string());
+        tauri::async_runtime::spawn(async move {
+            let result = tokio::select! {
+                result = child.wait() => result,
+                _ = kill_rx => {
+                    let _ = child.kill().await;
+                    child.wait().await
+                }
+            };
+            app.state::<ServerManager>()
+                .finish_run(&app, &id, result)
+                .await;
+        });
+        Ok(())
+    }
+
+    async fn finish_run(&self, app: &AppHandle, id: &str, result: std::io::Result<ExitStatus>) {
+        let mut servers = self.servers.lock().await;
+        let Some(server) = servers.get_mut(id) else {
+            return;
+        };
+        let clean_exit = matches!(&result, Ok(status) if status.success());
+        if server.stop_requested || clean_exit {
+            server.status = Status::Stopped;
+        } else {
+            server.status = Status::Crashed;
+            if server.last_error.is_none() {
+                server.last_error = Some(match result {
+                    Ok(status) => format!(
+                        "the server stopped unexpectedly ({status}); see the console for details"
+                    ),
+                    Err(e) => format!("lost track of the server process: {e}"),
+                });
+            }
+        }
+        server.stdin = None;
+        server.kill = None;
+        server.players.clear();
+        server.started_at = None;
+        let info = server.info(id);
+        drop(servers);
+        emit_runtime(app, info);
+    }
+
+    /// Handle one console line: store it, look for events, tell the UI.
+    async fn on_log_line(&self, app: &AppHandle, id: &str, line: String) {
+        let mut servers = self.servers.lock().await;
+        let Some(server) = servers.get_mut(id) else {
+            return;
+        };
+        let changed = match log_parser::parse(&line) {
+            Some(LogEvent::Ready) if server.status == Status::Starting => {
+                server.status = Status::Running;
+                true
+            }
+            Some(LogEvent::Joined(name)) => server.players.insert(name.to_string()),
+            Some(LogEvent::Left(name)) => server.players.remove(name),
+            Some(LogEvent::PortInUse) => {
+                server.last_error = Some(
+                    "another program is already using this server's port. Close it, or change \
+                     the port."
+                        .into(),
+                );
+                true
+            }
+            _ => false,
+        };
+        let info = changed.then(|| server.info(id));
+        server.push_log(line.clone());
+        drop(servers);
+        emit_log(app, id, &line);
+        if let Some(info) = info {
+            emit_runtime(app, info);
+        }
+    }
+
+    // ---- Console and stopping --------------------------------------------
+
+    pub async fn send_command(&self, app: &AppHandle, id: &str, command: &str) -> Result<()> {
+        let command = command.trim();
+        let mut servers = self.servers.lock().await;
+        let server = servers
+            .get_mut(id)
+            .filter(|s| matches!(s.status, Status::Starting | Status::Running))
+            .ok_or_else(not_running_error)?;
+        let stdin = server.stdin.as_mut().ok_or_else(not_running_error)?;
+        stdin.write_all(format!("{command}\n").as_bytes()).await?;
+        stdin.flush().await?;
+        // Show the command in the console, like a terminal would.
+        let echo = format!("> {command}");
+        server.push_log(echo.clone());
+        drop(servers);
+        emit_log(app, id, &echo);
+        Ok(())
+    }
+
+    /// Ask the server to save and shut down. If it hasn't exited after
+    /// `STOP_TIMEOUT`, it's killed. Never kill first: that can corrupt the world.
+    pub async fn stop(&self, app: &AppHandle, id: &str) -> Result<()> {
+        let mut servers = self.servers.lock().await;
+        let server = servers
+            .get_mut(id)
+            .filter(|s| matches!(s.status, Status::Starting | Status::Running))
+            .ok_or_else(not_running_error)?;
+        server.stop_requested = true;
+        server.status = Status::Stopping;
+        let sent = match server.stdin.as_mut() {
+            Some(stdin) => stdin.write_all(b"stop\n").await.is_ok() && stdin.flush().await.is_ok(),
+            None => false,
+        };
+        let run = server.run;
+        let info = server.info(id);
+        drop(servers);
+        emit_runtime(app, info);
+
+        if !sent {
+            // The console pipe is broken; the only way left is to kill it.
+            self.kill(id, Some(run)).await;
+            return Ok(());
+        }
+        let (app, id) = (app.clone(), id.to_string());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(STOP_TIMEOUT).await;
+            app.state::<ServerManager>().kill(&id, Some(run)).await;
+        });
+        Ok(())
+    }
+
+    /// End the process immediately ("Force stop" in the UI). With `run`,
+    /// only if that run is still the current one.
+    pub async fn kill(&self, id: &str, run: Option<u64>) -> bool {
+        let mut servers = self.servers.lock().await;
+        let Some(server) = servers.get_mut(id) else {
+            return false;
+        };
+        if !server.status.has_process() || run.is_some_and(|r| r != server.run) {
+            return false;
+        }
+        server.stop_requested = true;
+        match server.kill.take() {
+            Some(kill) => kill.send(()).is_ok(),
+            None => false,
+        }
+    }
+
+    /// Stop every running server and wait until they've all exited (used
+    /// when the app quits). Servers that don't stop in time are killed.
+    pub async fn stop_all(&self, app: &AppHandle) {
+        let running: Vec<String> = {
+            let servers = self.servers.lock().await;
+            servers
+                .iter()
+                .filter(|(_, s)| matches!(s.status, Status::Starting | Status::Running))
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        for id in &running {
+            let _ = self.stop(app, id).await;
+        }
+
+        let deadline = tokio::time::Instant::now() + STOP_TIMEOUT + Duration::from_secs(5);
+        loop {
+            let still_running: Vec<String> = {
+                let servers = self.servers.lock().await;
+                servers
+                    .iter()
+                    .filter(|(_, s)| s.status.has_process())
+                    .map(|(id, _)| id.clone())
+                    .collect()
+            };
+            if still_running.is_empty() {
+                return;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                for id in &still_running {
+                    self.kill(id, None).await;
+                }
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+}
+
+/// Read a process output stream line by line and hand each line to the
+/// manager.
+fn spawn_log_reader(app: AppHandle, id: String, stream: impl AsyncRead + Unpin + Send + 'static) {
+    tauri::async_runtime::spawn(async move {
+        let mut reader = BufReader::new(stream);
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            // Raw bytes instead of `lines()`: a line that isn't valid UTF-8
+            // is still shown (with replacement characters) instead of
+            // ending the reader.
+            match reader.read_until(b'\n', &mut buf).await {
+                Ok(0) | Err(_) => break, // stream closed: the process exited
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&buf).trim_end().to_string();
+                    app.state::<ServerManager>()
+                        .on_log_line(&app, &id, line)
+                        .await;
+                }
+            }
+        }
+    });
+}

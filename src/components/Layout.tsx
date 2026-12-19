@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from "react-router";
 import { FlaskConicalIcon, ServerIcon, SettingsIcon, type LucideIcon } from "lucide-react";
+import QuitDialog from "@/components/QuitDialog";
+import { useRuntimeEvents } from "@/api/events";
 import { cn } from "@/lib/utils";
 
 function NavItem({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
@@ -23,6 +25,7 @@ function NavItem({ to, icon: Icon, label }: { to: string; icon: LucideIcon; labe
 
 /** App shell: sidebar on the left, the current page on the right. */
 export default function Layout() {
+  useRuntimeEvents();
   return (
     <div className="flex h-screen">
       <aside className="bg-sidebar text-sidebar-foreground flex w-56 shrink-0 flex-col border-r p-3">
@@ -40,6 +43,7 @@ export default function Layout() {
           <Outlet />
         </div>
       </main>
+      <QuitDialog />
     </div>
   );
 }

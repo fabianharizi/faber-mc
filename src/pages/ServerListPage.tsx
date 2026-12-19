@@ -6,7 +6,8 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Skeleton } from "@/components/ui/skeleton";
 import ErrorState from "@/components/ErrorState";
 import PageHeader from "@/components/PageHeader";
-import { useServers } from "@/api/queries";
+import StatusBadge from "@/components/StatusBadge";
+import { useRuntime, useServers } from "@/api/queries";
 import { platformName, type ServerConfig } from "@/api/servers";
 import { formatMemory } from "@/lib/format";
 
@@ -22,11 +23,15 @@ function NewServerButton() {
 }
 
 function ServerCard({ server }: { server: ServerConfig }) {
+  const runtime = useRuntime(server.id);
   return (
     <Link to={`/servers/${server.id}`} className="group rounded-xl focus-visible:outline-none">
       <Card className="group-hover:border-foreground/20 group-focus-visible:ring-ring h-full transition-colors group-focus-visible:ring-2">
         <CardHeader>
-          <CardTitle className="truncate">{server.name}</CardTitle>
+          <div className="flex items-start justify-between gap-2">
+            <CardTitle className="truncate">{server.name}</CardTitle>
+            <StatusBadge status={runtime.status} />
+          </div>
           <CardDescription className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">
               {platformName(server.platform)} {server.mcVersion}
@@ -34,6 +39,14 @@ function ServerCard({ server }: { server: ServerConfig }) {
             <span>{formatMemory(server.memoryMb)}</span>
             <span>·</span>
             <span>Port {server.port}</span>
+            {runtime.status === "running" && (
+              <>
+                <span>·</span>
+                <span>
+                  {runtime.players.length} {runtime.players.length === 1 ? "player" : "players"}
+                </span>
+              </>
+            )}
           </CardDescription>
         </CardHeader>
       </Card>

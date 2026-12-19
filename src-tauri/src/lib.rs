@@ -1,33 +1,82 @@
-//! App entry point: registers state and commands with Tauri.
+//! App entry point: registers state and commands with Tauri, and makes sure
+//! running servers are stopped cleanly when the app closes.
 //!
 //! Each `#[tauri::command]` function can be called from React with
 //! `invoke("name", { args })`. Long-running work reports back through events
-//! (`download-progress`, `server-log`, `server-status`, `playit-update`).
+//! (`server-runtime`, `server-log`, `install-progress`, `playit-update`).
 
 mod commands;
 mod dev;
 mod download;
 mod error;
+mod install;
 mod java;
+mod log_parser;
+mod manager;
 mod mojang;
 mod playit;
-mod server;
+mod process_guard;
+mod properties;
+mod settings;
 mod store;
+mod tray;
 
-use tauri::Manager;
+use std::sync::atomic::Ordering;
+
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+
+/// Should closing the app be paused to ask the user first? Yes if any server
+/// is busy and the user hasn't already confirmed.
+fn should_ask_before_closing(app: &AppHandle) -> bool {
+    let confirmed = app.state::<commands::Quitting>().0.load(Ordering::SeqCst);
+    !confirmed && app.state::<manager::ServerManager>().any_active_now()
+}
+
+/// "Quit" from the tray menu: ask first if servers run, otherwise quit now.
+pub(crate) fn request_quit(app: &AppHandle) {
+    if should_ask_before_closing(app) {
+        tray::show_window(app);
+        let _ = app.emit("close-requested", ());
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        playit::stop(&app).await;
+        app.exit(0);
+    });
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(dev::DevState::default())
-        .manage(server::ServerState::default())
+        .manage(manager::ServerManager::default())
+        .manage(commands::Quitting::default())
         .manage(playit::PlayitState::default())
         // `setup` runs once at startup, when the app's data folder is known.
         .setup(|app| {
             let servers_dir = app.path().app_data_dir()?.join("servers");
             app.manage(store::ServerStore::new(servers_dir));
+            let settings_path = app.path().app_data_dir()?.join("settings.json");
+            app.manage(settings::SettingsStore::load(settings_path));
+            tray::create(app)?;
             Ok(())
+        })
+        // Closing the window either hides it to the tray (the default), or
+        // quits. Quitting while servers run asks first: the UI shows the
+        // "stop servers and quit?" dialog, which calls `quit_app`.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                let quitting = app.state::<commands::Quitting>().0.load(Ordering::SeqCst);
+                if !quitting && app.state::<settings::SettingsStore>().get().close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else if should_ask_before_closing(app) {
+                    api.prevent_close();
+                    let _ = app.emit("close-requested", ());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             // Servers
@@ -38,19 +87,38 @@ pub fn run() {
             commands::delete_server,
             commands::open_server_folder,
             commands::list_versions,
+            // Running servers
+            commands::get_runtime,
+            commands::list_runtimes,
+            commands::get_log,
+            commands::install_server,
+            commands::accept_eula,
+            commands::start_server,
+            commands::stop_server,
+            commands::force_stop_server,
+            commands::send_command,
             // App
             commands::app_info,
             commands::open_data_folder,
-            // Dev page (Step 0 experiments)
-            dev::prepare_server,
-            dev::accept_eula,
-            dev::start_server,
-            dev::send_command,
-            dev::stop_server,
+            commands::quit_app,
+            commands::get_settings,
+            commands::update_settings,
+            // Dev page (tunnel experiment)
             dev::playit_start,
             dev::playit_stop,
             dev::playit_status,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    // Other ways to quit (e.g. Cmd+Q on macOS) end up here: same check.
+    app.run(|app, event| {
+        if let RunEvent::ExitRequested { api, code, .. } = event {
+            // `code` is `Some` when we called `app.exit()` ourselves.
+            if code.is_none() && should_ask_before_closing(app) {
+                api.prevent_exit();
+                let _ = app.emit("close-requested", ());
+            }
+        }
+    });
 }

@@ -1,14 +1,42 @@
 // TanStack Query hooks: they cache backend data, track loading/error state,
 // and refresh the server list automatically after a change.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type NewServer, type ServerConfig } from "./servers";
+import {
+  api,
+  stoppedRuntime,
+  type AppSettings,
+  type NewServer,
+  type RuntimeInfo,
+  type ServerConfig,
+} from "./servers";
 
 export const keys = {
   servers: ["servers"] as const,
   server: (id: string) => ["servers", id] as const,
   versions: (snapshots: boolean) => ["versions", snapshots] as const,
   appInfo: ["appInfo"] as const,
+  settings: ["settings"] as const,
+  /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
+  runtimes: ["runtimes"] as const,
 };
+
+export type RuntimeMap = Record<string, RuntimeInfo>;
+
+async function fetchRuntimes(): Promise<RuntimeMap> {
+  const list = await api.listRuntimes();
+  return Object.fromEntries(list.map((r) => [r.id, r]));
+}
+
+/** Live state of every server. Never refetched: events keep it current. */
+export function useRuntimes() {
+  return useQuery({ queryKey: keys.runtimes, queryFn: fetchRuntimes, staleTime: Infinity });
+}
+
+/** Live state of one server ("stopped" if it hasn't run this session). */
+export function useRuntime(id: string): RuntimeInfo {
+  const { data } = useRuntimes();
+  return data?.[id] ?? stoppedRuntime(id);
+}
 
 export function useServers() {
   return useQuery({ queryKey: keys.servers, queryFn: api.listServers });
@@ -58,5 +86,48 @@ export function useDeleteServer() {
       client.removeQueries({ queryKey: keys.server(id) });
       return client.invalidateQueries({ queryKey: keys.servers });
     },
+  });
+}
+
+/** Replace the cached server config with one a command returned. */
+function useSetServer() {
+  const client = useQueryClient();
+  return (server: ServerConfig) => {
+    client.setQueryData(keys.server(server.id), server);
+    return client.invalidateQueries({ queryKey: keys.servers, exact: true });
+  };
+}
+
+export function useInstallServer() {
+  const setServer = useSetServer();
+  return useMutation({ mutationFn: api.installServer, onSuccess: setServer });
+}
+
+export function useAcceptEula() {
+  const setServer = useSetServer();
+  return useMutation({ mutationFn: api.acceptEula, onSuccess: setServer });
+}
+
+export function useStartServer() {
+  return useMutation({ mutationFn: api.startServer });
+}
+
+export function useStopServer() {
+  return useMutation({ mutationFn: api.stopServer });
+}
+
+export function useForceStopServer() {
+  return useMutation({ mutationFn: api.forceStopServer });
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: api.getSettings, staleTime: Infinity });
+}
+
+export function useUpdateSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: AppSettings) => api.updateSettings(settings),
+    onSuccess: (settings) => client.setQueryData(keys.settings, settings),
   });
 }

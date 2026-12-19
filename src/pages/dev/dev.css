@@ -53,19 +53,6 @@
   font-size: 0.9rem;
 }
 
-.spike .console {
-  height: 420px;
-  overflow: auto;
-  background: #0d0f12;
-  color: #e6e6e6;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.75rem;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .spike .status {
   padding: 0.15rem 0.6rem;
   border-radius: 999px;

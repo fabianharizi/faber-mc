@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeftIcon, FolderOpenIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, FolderOpenIcon, PencilIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -14,7 +14,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -27,9 +27,12 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import ErrorState from "@/components/ErrorState";
 import PageHeader from "@/components/PageHeader";
+import ServerConsole from "@/components/ServerConsole";
+import ServerControls from "@/components/ServerControls";
+import StatusBadge from "@/components/StatusBadge";
 import { errorMessage, isCommandError } from "@/api/errors";
-import { useDeleteServer, useRenameServer, useServer } from "@/api/queries";
-import { api, platformName, type ServerConfig } from "@/api/servers";
+import { useDeleteServer, useRenameServer, useRuntime, useServer } from "@/api/queries";
+import { api, isActive, platformName, type ServerConfig } from "@/api/servers";
 import { formatDate, formatMemory } from "@/lib/format";
 
 function BackLink() {
@@ -96,7 +99,7 @@ function RenameDialog({ server }: { server: ServerConfig }) {
   );
 }
 
-function DeleteButton({ server }: { server: ServerConfig }) {
+function DeleteButton({ server, disabled }: { server: ServerConfig; disabled: boolean }) {
   const navigate = useNavigate();
   const deleteServer = useDeleteServer();
 
@@ -113,7 +116,12 @@ function DeleteButton({ server }: { server: ServerConfig }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" className="text-destructive hover:text-destructive">
+        <Button
+          variant="outline"
+          className="text-destructive hover:text-destructive"
+          disabled={disabled}
+          title={disabled ? "Stop the server before deleting it" : undefined}
+        >
           <Trash2Icon />
           Delete
         </Button>
@@ -149,6 +157,7 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
 export default function ServerDetailPage() {
   const { id = "" } = useParams();
   const { data: server, isPending, error, refetch } = useServer(id);
+  const runtime = useRuntime(id);
 
   if (isPending) {
     return (
@@ -179,7 +188,12 @@ export default function ServerDetailPage() {
       <BackLink />
       <PageHeader
         title={server.name}
-        description={`${platformName(server.platform)} ${server.mcVersion}`}
+        description={
+          <span className="flex items-center gap-2">
+            <StatusBadge status={runtime.status} />
+            {platformName(server.platform)} {server.mcVersion}
+          </span>
+        }
         actions={
           <>
             <RenameDialog server={server} />
@@ -192,7 +206,7 @@ export default function ServerDetailPage() {
               <FolderOpenIcon />
               Open folder
             </Button>
-            <DeleteButton server={server} />
+            <DeleteButton server={server} disabled={isActive(runtime.status)} />
           </>
         }
       />
@@ -213,18 +227,42 @@ export default function ServerDetailPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-dashed">
+        <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <PlayIcon className="size-4" />
-              Run this server
-            </CardTitle>
-            <CardDescription>
-              Installing, starting and the live console arrive in the next step. Until then, the Dev
-              page can run a test server.
-            </CardDescription>
+            <CardTitle>Console</CardTitle>
           </CardHeader>
+          <CardContent className="space-y-4">
+            <ServerControls server={server} runtime={runtime} />
+            <ServerConsole id={server.id} canSend={runtime.status === "running"} />
+          </CardContent>
         </Card>
+
+        {runtime.status === "running" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UsersIcon className="size-4" />
+                Players online ({runtime.players.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {runtime.players.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Nobody is online. Players on this computer can join at{" "}
+                  <code className="text-foreground">localhost:{server.port}</code>.
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-2">
+                  {runtime.players.map((name) => (
+                    <li key={name} className="bg-muted rounded-md px-2 py-1 text-sm">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </div>
     </>
   );

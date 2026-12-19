@@ -41,6 +41,30 @@ pub struct ServerConfig {
     pub port: u16,
     /// Milliseconds since 1970-01-01 (what JavaScript's `Date` uses).
     pub created_at: u64,
+    /// What's installed in the folder, if anything. `#[serde(default)]`:
+    /// servers created before this field existed load with `None`.
+    #[serde(default)]
+    pub install: Option<InstallInfo>,
+    /// The user agreed to Mojang's EULA for this server, in the app.
+    #[serde(default)]
+    pub eula_accepted: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallInfo {
+    pub mc_version: String,
+    /// The Java version Mojang requires for it (e.g. 21).
+    pub java_major: u32,
+}
+
+impl ServerConfig {
+    /// Installed, and for the version the server is set to.
+    pub fn installed(&self) -> Option<&InstallInfo> {
+        self.install
+            .as_ref()
+            .filter(|i| i.mc_version == self.mc_version)
+    }
 }
 
 /// What the "create server" form sends.
@@ -129,6 +153,8 @@ impl ServerStore {
             memory_mb: new.memory_mb,
             port: next_free_port(&existing),
             created_at: now_millis(),
+            install: None,
+            eula_accepted: false,
         };
         let dir = self.dir(&config.id)?;
         tokio::fs::create_dir_all(&dir)
@@ -140,9 +166,20 @@ impl ServerStore {
 
     pub async fn rename(&self, id: &str, name: &str) -> Result<ServerConfig> {
         let name = validate_name(name)?;
+        self.update(id, |config| config.name = name).await
+    }
+
+    /// Load a server's config, let `change` modify it, and save it.
+    /// `impl FnOnce(&mut ServerConfig)` = any closure that gets temporary
+    /// write access to the config and is called once.
+    pub async fn update(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut ServerConfig),
+    ) -> Result<ServerConfig> {
         let _guard = self.write_lock.lock().await;
         let mut config = self.get(id).await?;
-        config.name = name;
+        change(&mut config);
         write_config(&self.dir(id)?, &config).await?;
         Ok(config)
     }
@@ -187,7 +224,7 @@ fn next_free_port(existing: &[ServerConfig]) -> u16 {
         .unwrap_or(FIRST_PORT)
 }
 
-fn now_millis() -> u64 {
+pub fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)

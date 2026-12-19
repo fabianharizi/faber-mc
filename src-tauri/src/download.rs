@@ -87,7 +87,11 @@ async fn already_downloaded(path: &Path, checksum: &Checksum) -> bool {
 /// How often to report progress (reporting every chunk would flood the UI).
 const PROGRESS_STEP_BYTES: u64 = 512 * 1024;
 
-/// Download `url` to `dest`, verifying `checksum`.
+/// How many times a download is tried before giving up.
+const ATTEMPTS: u32 = 3;
+
+/// Download `url` to `dest`, verifying `checksum`, retrying a few times if
+/// the connection drops or the data arrives corrupted.
 ///
 /// `on_progress(downloaded_bytes, total_bytes)` is called as data arrives.
 /// The data is written to `<dest>.part` first and only renamed to `dest` once
@@ -105,6 +109,28 @@ pub async fn download(
         tokio::fs::create_dir_all(parent).await?;
     }
 
+    let mut attempt = 1;
+    loop {
+        // `&mut on_progress` lends the callback to each attempt instead of
+        // giving it away, so the next attempt can use it again.
+        match download_once(url, dest, checksum, &mut on_progress).await {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt < ATTEMPTS => {
+                eprintln!("download attempt {attempt} failed, retrying: {e:#}");
+                tokio::time::sleep(std::time::Duration::from_secs(u64::from(attempt) * 2)).await;
+                attempt += 1;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+async fn download_once(
+    url: &str,
+    dest: &Path,
+    checksum: &Checksum,
+    on_progress: &mut impl FnMut(u64, Option<u64>),
+) -> Result<()> {
     // `?` returns early with the error; `with_context` adds a readable message.
     let response = http()
         .get(url)
