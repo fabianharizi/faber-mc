@@ -19,6 +19,9 @@ pub const CONFIG_FILE: &str = "server.json";
 const FIRST_PORT: u16 = 25565;
 const MAX_NAME_LEN: usize = 48;
 const MIN_MEMORY_MB: u32 = 512;
+/// 1 TB: anything above is a typo.
+const MAX_MEMORY_MB: u32 = 1024 * 1024;
+const MAX_JVM_ARGS_LEN: usize = 2000;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -48,14 +51,48 @@ pub struct ServerConfig {
     /// The user agreed to Mojang's EULA for this server, in the app.
     #[serde(default)]
     pub eula_accepted: bool,
+    /// Extra JVM arguments chosen by the user. `None` = the defaults (Paper's
+    /// recommended flags for Paper, nothing for the others).
+    #[serde(default)]
+    pub jvm_args: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallInfo {
     pub mc_version: String,
-    /// The Java version Mojang requires for it (e.g. 21).
+    /// The Java version it runs on (e.g. 21).
     pub java_major: u32,
+    /// The jar to run, in the server folder.
+    #[serde(default = "default_jar")]
+    pub jar: String,
+    /// Shown in the UI, like "Paper build 232" or "Fabric Loader 0.20.1".
+    #[serde(default)]
+    pub details: Option<String>,
+    /// Not a stable build (Paper right after a new Minecraft release).
+    #[serde(default)]
+    pub experimental: bool,
+    /// JVM flags the platform recommends (Paper), used unless the user
+    /// sets their own.
+    #[serde(default)]
+    pub recommended_jvm_args: Vec<String>,
+}
+
+fn default_jar() -> String {
+    "server.jar".into()
+}
+
+impl InstallInfo {
+    pub fn new(mc_version: &str, java_major: u32, jar: &str) -> Self {
+        InstallInfo {
+            mc_version: mc_version.into(),
+            java_major,
+            jar: jar.into(),
+            details: None,
+            experimental: false,
+            recommended_jvm_args: Vec::new(),
+        }
+    }
 }
 
 impl ServerConfig {
@@ -132,12 +169,7 @@ impl ServerStore {
 
     pub async fn create(&self, new: NewServer) -> Result<ServerConfig> {
         let name = validate_name(&new.name)?;
-        if new.memory_mb < MIN_MEMORY_MB {
-            return Err(UserError::Invalid(format!(
-                "a server needs at least {MIN_MEMORY_MB} MB of memory"
-            ))
-            .into());
-        }
+        validate_memory(new.memory_mb)?;
         if new.mc_version.trim().is_empty() {
             return Err(UserError::Invalid("pick a Minecraft version".into()).into());
         }
@@ -155,6 +187,7 @@ impl ServerStore {
             created_at: now_millis(),
             install: None,
             eula_accepted: false,
+            jvm_args: None,
         };
         let dir = self.dir(&config.id)?;
         tokio::fs::create_dir_all(&dir)
@@ -167,6 +200,31 @@ impl ServerStore {
     pub async fn rename(&self, id: &str, name: &str) -> Result<ServerConfig> {
         let name = validate_name(name)?;
         self.update(id, |config| config.name = name).await
+    }
+
+    /// Memory and JVM arguments. An empty `jvm_args` means "use the defaults".
+    pub async fn set_launch_settings(
+        &self,
+        id: &str,
+        memory_mb: u32,
+        jvm_args: Option<String>,
+    ) -> Result<ServerConfig> {
+        validate_memory(memory_mb)?;
+        let jvm_args = validate_jvm_args(jvm_args)?;
+        self.update(id, |c| {
+            c.memory_mb = memory_mb;
+            c.jvm_args = jvm_args;
+        })
+        .await
+    }
+
+    /// Switch to another Minecraft version. The next start installs it.
+    pub async fn set_version(&self, id: &str, version: &str) -> Result<ServerConfig> {
+        let version = version.trim().to_string();
+        if version.is_empty() {
+            return Err(UserError::Invalid("pick a Minecraft version".into()).into());
+        }
+        self.update(id, |c| c.mc_version = version).await
     }
 
     /// Load a server's config, let `change` modify it, and save it.
@@ -213,6 +271,38 @@ fn validate_name(name: &str) -> Result<String> {
         .into());
     }
     Ok(name.to_string())
+}
+
+fn validate_memory(memory_mb: u32) -> Result<()> {
+    if !(MIN_MEMORY_MB..=MAX_MEMORY_MB).contains(&memory_mb) {
+        return Err(UserError::Invalid(format!(
+            "a server needs at least {MIN_MEMORY_MB} MB of memory"
+        ))
+        .into());
+    }
+    Ok(())
+}
+
+/// Trims, turns empty into `None`, and rejects arguments the app sets itself.
+fn validate_jvm_args(args: Option<String>) -> Result<Option<String>> {
+    let Some(args) = args.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) else {
+        return Ok(None);
+    };
+    if args.len() > MAX_JVM_ARGS_LEN {
+        return Err(UserError::Invalid("the JVM arguments are too long".into()).into());
+    }
+    for arg in args.split_whitespace() {
+        if arg.starts_with("-Xmx") || arg.starts_with("-Xms") {
+            return Err(UserError::Invalid(
+                "set the memory with the slider instead of -Xmx/-Xms".into(),
+            )
+            .into());
+        }
+        if arg == "-jar" || arg == "nogui" {
+            return Err(UserError::Invalid(format!("the app adds {arg} itself")).into());
+        }
+    }
+    Ok(Some(args))
 }
 
 /// The lowest port from 25565 up that no other server uses. (Whether some
@@ -307,5 +397,17 @@ mod tests {
         let mut low_memory = new_server("x");
         low_memory.memory_mb = 100;
         assert!(store.create(low_memory).await.is_err());
+    }
+
+    #[test]
+    fn validates_jvm_args() {
+        assert_eq!(validate_jvm_args(None).unwrap(), None);
+        assert_eq!(validate_jvm_args(Some("   ".into())).unwrap(), None);
+        assert_eq!(
+            validate_jvm_args(Some(" -XX:+UseG1GC ".into())).unwrap(),
+            Some("-XX:+UseG1GC".into())
+        );
+        assert!(validate_jvm_args(Some("-Xmx8G".into())).is_err());
+        assert!(validate_jvm_args(Some("-jar other.jar".into())).is_err());
     }
 }

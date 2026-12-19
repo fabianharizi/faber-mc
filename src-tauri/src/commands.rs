@@ -10,11 +10,25 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::error::{CommandResult, UserError};
-use crate::manager::{RuntimeInfo, ServerManager};
+use crate::error::{CommandError, CommandResult, UserError};
+use crate::manager::{Launch, RuntimeInfo, ServerManager};
+use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
-use crate::store::{NewServer, ServerConfig, ServerStore};
-use crate::{install, mojang, playit, properties};
+use crate::store::{NewServer, Platform, ServerConfig, ServerStore};
+use crate::{fabric, install, mojang, paper, playit, properties, system};
+
+/// An error the user can fix, shown as is.
+fn invalid(message: impl Into<String>) -> CommandError {
+    anyhow::Error::from(UserError::Invalid(message.into())).into()
+}
+
+/// Settings that need the server stopped refuse while it's busy.
+async fn ensure_stopped(manager: &ServerManager, id: &str, action: &str) -> CommandResult<()> {
+    if manager.is_active(id).await {
+        return Err(invalid(format!("stop the server before {action}")));
+    }
+    Ok(())
+}
 
 #[tauri::command]
 pub async fn list_servers(store: State<'_, ServerStore>) -> CommandResult<Vec<ServerConfig>> {
@@ -49,13 +63,95 @@ pub async fn delete_server(
     manager: State<'_, ServerManager>,
     id: String,
 ) -> CommandResult<()> {
-    if manager.is_active(&id).await {
-        return Err(anyhow::Error::from(UserError::Invalid(
-            "stop the server before deleting it".into(),
-        ))
-        .into());
-    }
+    ensure_stopped(&manager, &id, "deleting it").await?;
     Ok(store.delete(&id).await?)
+}
+
+/// Memory and custom JVM arguments (`None` or empty = the defaults).
+/// Applies from the next start.
+#[tauri::command]
+pub async fn update_launch_settings(
+    store: State<'_, ServerStore>,
+    id: String,
+    memory_mb: u32,
+    jvm_args: Option<String>,
+) -> CommandResult<ServerConfig> {
+    Ok(store.set_launch_settings(&id, memory_mb, jvm_args).await?)
+}
+
+/// Switch the server to another Minecraft version; the next start installs it.
+#[tauri::command]
+pub async fn change_version(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    version: String,
+) -> CommandResult<ServerConfig> {
+    ensure_stopped(&manager, &id, "changing its version").await?;
+    let config = store.get(&id).await?;
+    let known = versions_for(config.platform, true).await?;
+    if !known.iter().any(|v| v.id == version) {
+        return Err(invalid(format!(
+            "{version} isn't available for this server type"
+        )));
+    }
+    Ok(store.set_version(&id, &version).await?)
+}
+
+// ---- server.properties ---------------------------------------------------
+
+/// The app sets these itself; editing them by hand would be overwritten.
+const MANAGED_PROPERTIES: &[&str] = &["server-port"];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropertiesView {
+    /// False until the server's first start creates the file.
+    exists: bool,
+    values: Vec<Property>,
+    managed: Vec<&'static str>,
+}
+
+#[tauri::command]
+pub async fn get_properties(
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<PropertiesView> {
+    let path = store.server_dir(&id)?.join("server.properties");
+    let values = properties::read(&path).await?;
+    Ok(PropertiesView {
+        exists: values.is_some(),
+        values: values.unwrap_or_default(),
+        managed: MANAGED_PROPERTIES.to_vec(),
+    })
+}
+
+/// Change some properties. A running server picks them up on its next start.
+#[tauri::command]
+pub async fn set_properties(
+    store: State<'_, ServerStore>,
+    id: String,
+    changes: Vec<Property>,
+) -> CommandResult<()> {
+    for p in &changes {
+        let valid_key = !p.key.is_empty()
+            && p.key.len() <= 100
+            && p.key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'));
+        if !valid_key {
+            return Err(invalid(format!("“{}” isn't a valid setting name", p.key)));
+        }
+        if MANAGED_PROPERTIES.contains(&p.key.as_str()) {
+            return Err(invalid(format!("{} is managed by the app", p.key)));
+        }
+        if p.value.chars().any(char::is_control) || p.value.len() > 10_000 {
+            return Err(invalid(format!("the value for {} isn't valid", p.key)));
+        }
+    }
+    let path = store.server_dir(&id)?.join("server.properties");
+    properties::set_many(&path, &changes).await?;
+    Ok(())
 }
 
 // ---- Running servers ---------------------------------------------------
@@ -117,14 +213,11 @@ pub async fn start_server(
     id: String,
 ) -> CommandResult<()> {
     let config = store.get(&id).await?;
-    let invalid = |msg: &str| -> CommandResult<()> {
-        Err(anyhow::Error::from(UserError::Invalid(msg.into())).into())
-    };
     let Some(installed) = config.installed() else {
-        return invalid("install the server first");
+        return Err(invalid("install the server first"));
     };
     if !config.eula_accepted {
-        return invalid("you need to accept the Minecraft EULA first");
+        return Err(invalid("you need to accept the Minecraft EULA first"));
     }
     let java = install::java_for(&app, installed).await?;
     let dir = store.server_dir(&id)?;
@@ -147,15 +240,34 @@ pub async fn start_server(
     // Check the port is free right before starting. Minecraft would also
     // notice, but only deep inside its log.
     if std::net::TcpListener::bind(("0.0.0.0", config.port)).is_err() {
-        return invalid(&format!(
+        return Err(invalid(format!(
             "port {} is already in use by another program (or another server)",
             config.port
-        ));
+        )));
     }
 
-    manager
-        .start(&app, &id, &java, &dir, config.memory_mb)
-        .await?;
+    // The user's own JVM arguments win. Otherwise the platform's recommended
+    // flags (Paper), which also want the full heap reserved at start.
+    let memory_mb = config.memory_mb;
+    let (jvm_args, initial_memory_mb) = match &config.jvm_args {
+        Some(args) => (
+            args.split_whitespace().map(String::from).collect(),
+            memory_mb.min(1024),
+        ),
+        None if !installed.recommended_jvm_args.is_empty() => {
+            (installed.recommended_jvm_args.clone(), memory_mb)
+        }
+        None => (Vec::new(), memory_mb.min(1024)),
+    };
+    let launch = Launch {
+        java,
+        dir,
+        jar: installed.jar.clone(),
+        memory_mb,
+        initial_memory_mb,
+        jvm_args,
+    };
+    manager.start(&app, &id, &launch).await?;
     Ok(())
 }
 
@@ -220,11 +332,25 @@ pub async fn open_server_folder(
     Ok(())
 }
 
+async fn versions_for(
+    platform: Platform,
+    include_snapshots: bool,
+) -> anyhow::Result<Vec<mojang::McVersion>> {
+    match platform {
+        Platform::Vanilla => mojang::list_versions(include_snapshots).await,
+        Platform::Paper => paper::list_versions(include_snapshots).await,
+        Platform::Fabric => fabric::list_versions(include_snapshots).await,
+    }
+}
+
+/// The Minecraft versions a platform supports, newest first.
 #[tauri::command]
 pub async fn list_versions(
+    platform: Option<Platform>,
     include_snapshots: Option<bool>,
 ) -> CommandResult<Vec<mojang::McVersion>> {
-    Ok(mojang::list_versions(include_snapshots.unwrap_or(false)).await?)
+    let platform = platform.unwrap_or(Platform::Vanilla);
+    Ok(versions_for(platform, include_snapshots.unwrap_or(false)).await?)
 }
 
 #[derive(Serialize)]
@@ -232,6 +358,8 @@ pub async fn list_versions(
 pub struct AppInfo {
     version: String,
     data_dir: String,
+    /// The computer's memory, to limit the memory slider.
+    total_memory_mb: Option<u64>,
 }
 
 /// Shown on the Settings page.
@@ -241,6 +369,7 @@ pub fn app_info(app: AppHandle) -> CommandResult<AppInfo> {
     Ok(AppInfo {
         version: app.package_info().version.to_string(),
         data_dir: data_dir.display().to_string(),
+        total_memory_mb: system::total_memory_mb(),
     })
 }
 

@@ -33,12 +33,16 @@ pub fn http() -> &'static reqwest::Client {
 pub enum Checksum {
     Sha1(String),
     Sha256(String),
+    /// The source publishes no checksum (Fabric's launcher jar). Only use
+    /// this for files whose cache name pins the exact version.
+    None,
 }
 
 impl Checksum {
     fn expected(&self) -> &str {
         match self {
             Checksum::Sha1(s) | Checksum::Sha256(s) => s,
+            Checksum::None => "",
         }
     }
 }
@@ -47,6 +51,7 @@ impl Checksum {
 enum Hasher {
     Sha1(Sha1),
     Sha256(Sha256),
+    None,
 }
 
 impl Hasher {
@@ -54,6 +59,7 @@ impl Hasher {
         match checksum {
             Checksum::Sha1(_) => Hasher::Sha1(Sha1::new()),
             Checksum::Sha256(_) => Hasher::Sha256(Sha256::new()),
+            Checksum::None => Hasher::None,
         }
     }
 
@@ -61,6 +67,7 @@ impl Hasher {
         match self {
             Hasher::Sha1(h) => h.update(data),
             Hasher::Sha256(h) => h.update(data),
+            Hasher::None => {}
         }
     }
 
@@ -69,12 +76,18 @@ impl Hasher {
         match self {
             Hasher::Sha1(h) => hex::encode(h.finalize()),
             Hasher::Sha256(h) => hex::encode(h.finalize()),
+            Hasher::None => String::new(),
         }
     }
 }
 
 /// True if `path` exists and already has the expected checksum.
 async fn already_downloaded(path: &Path, checksum: &Checksum) -> bool {
+    if let Checksum::None = checksum {
+        // Nothing to verify: a complete file exists (`.part` files are only
+        // renamed once fully downloaded).
+        return path.is_file();
+    }
     // `let ... else` = "if this pattern doesn't match, run the else block".
     let Ok(bytes) = tokio::fs::read(path).await else {
         return false;

@@ -25,14 +25,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ErrorState from "@/components/ErrorState";
 import PageHeader from "@/components/PageHeader";
 import ServerConsole from "@/components/ServerConsole";
 import ServerControls from "@/components/ServerControls";
 import StatusBadge from "@/components/StatusBadge";
+import PropertiesEditor from "@/components/server/PropertiesEditor";
+import ServerSetup from "@/components/server/ServerSetup";
 import { errorMessage, isCommandError } from "@/api/errors";
 import { useDeleteServer, useRenameServer, useRuntime, useServer } from "@/api/queries";
-import { api, isActive, platformName, type ServerConfig } from "@/api/servers";
+import { api, isActive, isInstalled, platformName, type ServerConfig } from "@/api/servers";
 import { formatDate, formatMemory } from "@/lib/format";
 
 function BackLink() {
@@ -213,56 +216,75 @@ export default function ServerDetailPage() {
 
       <div className="grid gap-4">
         <Card>
-          <CardHeader>
-            <CardTitle>Overview</CardTitle>
-          </CardHeader>
           <CardContent>
-            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
               <Detail label="Type" value={platformName(server.platform)} />
               <Detail label="Version" value={server.mcVersion} />
               <Detail label="Memory" value={formatMemory(server.memoryMb)} />
               <Detail label="Port" value={server.port} />
-              <Detail label="Created" value={formatDate(server.createdAt)} />
+              <Detail
+                label="Java"
+                value={isInstalled(server) ? server.install?.javaMajor : "Not installed yet"}
+              />
             </dl>
+            <p className="text-muted-foreground mt-4 text-xs">
+              Created {formatDate(server.createdAt)}
+              {isInstalled(server) && server.install?.details && ` · ${server.install.details}`}
+            </p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Console</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <ServerControls server={server} runtime={runtime} />
-            <ServerConsole id={server.id} canSend={runtime.status === "running"} />
-          </CardContent>
-        </Card>
+        <Tabs defaultValue="console">
+          <TabsList>
+            <TabsTrigger value="console">Console</TabsTrigger>
+            <TabsTrigger value="game">Game settings</TabsTrigger>
+            <TabsTrigger value="server">Server</TabsTrigger>
+          </TabsList>
 
-        {runtime.status === "running" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <UsersIcon className="size-4" />
-                Players online ({runtime.players.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {runtime.players.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  Nobody is online. Players on this computer can join at{" "}
-                  <code className="text-foreground">localhost:{server.port}</code>.
-                </p>
-              ) : (
-                <ul className="flex flex-wrap gap-2">
-                  {runtime.players.map((name) => (
-                    <li key={name} className="bg-muted rounded-md px-2 py-1 text-sm">
-                      {name}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        )}
+          <TabsContent value="console" className="mt-2 grid gap-4">
+            <Card>
+              <CardContent className="space-y-4">
+                <ServerControls server={server} runtime={runtime} />
+                <ServerConsole id={server.id} canSend={runtime.status === "running"} />
+              </CardContent>
+            </Card>
+
+            {runtime.status === "running" && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <UsersIcon className="size-4" />
+                    Players online ({runtime.players.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {runtime.players.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">
+                      Nobody is online. Players on this computer can join at{" "}
+                      <code className="text-foreground">localhost:{server.port}</code>.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-wrap gap-2">
+                      {runtime.players.map((name) => (
+                        <li key={name} className="bg-muted rounded-md px-2 py-1 text-sm">
+                          {name}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          <TabsContent value="game" className="mt-2">
+            <PropertiesEditor id={server.id} status={runtime.status} />
+          </TabsContent>
+
+          <TabsContent value="server" className="mt-2">
+            <ServerSetup server={server} status={runtime.status} />
+          </TabsContent>
+        </Tabs>
       </div>
     </>
   );

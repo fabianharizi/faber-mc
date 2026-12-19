@@ -1,0 +1,318 @@
+// The "Server" tab: memory, JVM arguments and the Minecraft version.
+import { useState } from "react";
+import { FolderOpenIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/api/errors";
+import { useAppInfo, useChangeVersion, useUpdateLaunchSettings, useVersions } from "@/api/queries";
+import {
+  api,
+  isActive,
+  isInstalled,
+  platformName,
+  type ServerConfig,
+  type ServerStatus,
+} from "@/api/servers";
+import { formatMemory } from "@/lib/format";
+
+const MIN_MEMORY_MB = 512;
+const STEP_MB = 512;
+/** Slider limit when the computer's memory is unknown. */
+const FALLBACK_MAX_MB = 16 * 1024;
+
+function LaunchSettings({ server, active }: { server: ServerConfig; active: boolean }) {
+  const info = useAppInfo();
+  const update = useUpdateLaunchSettings();
+  const [memoryMb, setMemoryMb] = useState(server.memoryMb);
+  const [custom, setCustom] = useState(server.jvmArgs !== null);
+  const recommended = isInstalled(server) ? (server.install?.recommendedJvmArgs ?? []) : [];
+  const [args, setArgs] = useState(server.jvmArgs ?? recommended.join(" "));
+
+  const total = info.data?.totalMemoryMb ?? null;
+  const maxMb = Math.max(
+    server.memoryMb,
+    total ? Math.floor(total / STEP_MB) * STEP_MB : FALLBACK_MAX_MB,
+  );
+  const tooMuch = total !== null && memoryMb > total * 0.75;
+  const jvmArgs = custom && args.trim() ? args.trim() : null;
+  const dirty = memoryMb !== server.memoryMb || jvmArgs !== server.jvmArgs;
+
+  function save() {
+    update.mutate(
+      { id: server.id, memoryMb, jvmArgs },
+      {
+        onSuccess: () =>
+          toast.success(active ? "Saved. Restart the server to apply." : "Settings saved"),
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Performance</CardTitle>
+        <CardDescription>Applies the next time the server starts.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <Label>Memory</Label>
+            <span className="text-sm font-medium">{formatMemory(memoryMb)}</span>
+          </div>
+          <Slider
+            min={MIN_MEMORY_MB}
+            max={maxMb}
+            step={STEP_MB}
+            value={[memoryMb]}
+            onValueChange={([value]) => setMemoryMb(value)}
+          />
+          <p className="text-muted-foreground text-xs">
+            {total !== null &&
+              `This computer has ${formatMemory(Math.round(total / 1024) * 1024)}. `}
+            2–4 GB is plenty for a few friends; modded servers often want 6 GB or more.
+          </p>
+          {tooMuch && (
+            <p className="flex gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+              <TriangleAlertIcon className="size-4 shrink-0" />
+              That's most of this computer's memory. Leave some for the computer itself and for
+              Minecraft if you play on it.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="custom-jvm">Custom JVM arguments</Label>
+              <p className="text-muted-foreground text-xs">
+                For advanced users. Memory is set with the slider above.
+              </p>
+            </div>
+            <Switch
+              id="custom-jvm"
+              checked={custom}
+              onCheckedChange={(checked) => {
+                setCustom(checked);
+                if (checked && !args.trim()) setArgs(recommended.join(" "));
+              }}
+            />
+          </div>
+          {custom ? (
+            <Textarea
+              className="min-h-24 font-mono text-xs"
+              placeholder="-XX:+UseG1GC …"
+              value={args}
+              onChange={(e) => setArgs(e.target.value)}
+            />
+          ) : (
+            <p className="text-muted-foreground text-xs">
+              {server.platform === "paper"
+                ? recommended.length > 0
+                  ? `Using Paper's recommended flags (${recommended.length} flags).`
+                  : "Paper's recommended flags are used once the server is installed."
+                : "Using Java's defaults."}
+            </p>
+          )}
+        </div>
+
+        <Button onClick={save} disabled={!dirty || update.isPending}>
+          {update.isPending && <LoaderCircleIcon className="animate-spin" />}
+          Save changes
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function VersionSettings({ server, active }: { server: ServerConfig; active: boolean }) {
+  const [snapshots, setSnapshots] = useState(false);
+  const versions = useVersions(server.platform, snapshots);
+  const change = useChangeVersion();
+  const [target, setTarget] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const list = versions.data ?? [];
+  const selected = target ?? server.mcVersion;
+  // The list is newest first, so a higher index is an older version.
+  const currentIndex = list.findIndex((v) => v.id === server.mcVersion);
+  const targetIndex = list.findIndex((v) => v.id === selected);
+  const downgrade = currentIndex !== -1 && targetIndex > currentIndex;
+  const install = server.install;
+
+  function confirm() {
+    change.mutate(
+      { id: server.id, version: selected },
+      {
+        onSuccess: () => {
+          setTarget(null);
+          toast.success(`Switched to ${selected}. It's installed on the next start.`);
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Version</CardTitle>
+        <CardDescription>
+          {platformName(server.platform)} {server.mcVersion}
+          {isInstalled(server) && install && (
+            <>
+              {install.details && ` · ${install.details}`} · Java {install.javaMajor}
+            </>
+          )}
+          {isInstalled(server) && install?.experimental && (
+            <Badge variant="outline" className="ml-2">
+              Experimental build
+            </Badge>
+          )}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={selected}
+            onValueChange={setTarget}
+            disabled={versions.isPending || active}
+          >
+            <SelectTrigger className="w-56">
+              <SelectValue placeholder="Loading versions…" />
+            </SelectTrigger>
+            <SelectContent className="max-h-72">
+              {/* Keep the current version selectable even if the list lacks it. */}
+              {currentIndex === -1 && (
+                <SelectItem value={server.mcVersion}>{server.mcVersion}</SelectItem>
+              )}
+              {list.map((v) => (
+                <SelectItem key={v.id} value={v.id}>
+                  {v.id}
+                  {v.id === server.mcVersion && (
+                    <span className="text-muted-foreground"> (current)</span>
+                  )}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            disabled={active || selected === server.mcVersion || change.isPending}
+            onClick={() => setConfirming(true)}
+          >
+            Change version
+          </Button>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch id="show-snapshots" checked={snapshots} onCheckedChange={setSnapshots} />
+          <Label htmlFor="show-snapshots" className="text-muted-foreground text-sm font-normal">
+            Show snapshots and pre-releases
+          </Label>
+        </div>
+        {active && (
+          <p className="text-muted-foreground text-sm">Stop the server to change its version.</p>
+        )}
+        {versions.error && (
+          <p className="text-destructive text-sm">{errorMessage(versions.error)}</p>
+        )}
+      </CardContent>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {downgrade ? "Go back" : "Switch"} to {selected}?
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                {downgrade ? (
+                  <p className="text-destructive">
+                    {selected} is older than {server.mcVersion}. Older versions can't properly load
+                    worlds saved by newer ones: blocks, items or whole areas can be lost.
+                  </p>
+                ) : (
+                  <p>
+                    On the next start, Minecraft upgrades the world to {selected}. This can't be
+                    undone.
+                  </p>
+                )}
+                <p>
+                  <strong>Back up the server folder first</strong> (copy it somewhere safe), so you
+                  can go back if something goes wrong.
+                </p>
+                {server.platform !== "vanilla" && (
+                  <p>
+                    {server.platform === "paper" ? "Plugins" : "Mods"} may need updates for the new
+                    version too.
+                  </p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="sm:justify-between">
+            <Button
+              variant="outline"
+              onClick={() =>
+                api.openServerFolder(server.id).catch((e) => toast.error(errorMessage(e)))
+              }
+            >
+              <FolderOpenIcon />
+              Open folder
+            </Button>
+            <div className="flex gap-2">
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant={downgrade ? "destructive" : "default"} onClick={confirm}>
+                Switch to {selected}
+              </AlertDialogAction>
+            </div>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
+  );
+}
+
+export default function ServerSetup({
+  server,
+  status,
+}: {
+  server: ServerConfig;
+  status: ServerStatus;
+}) {
+  const active = isActive(status);
+  return (
+    <div className="grid gap-4">
+      {/* `key` resets the form when the saved values change. */}
+      <LaunchSettings
+        key={`${server.memoryMb}|${server.jvmArgs}|${server.install?.mcVersion}`}
+        server={server}
+        active={active}
+      />
+      <VersionSettings server={server} active={active} />
+    </div>
+  );
+}

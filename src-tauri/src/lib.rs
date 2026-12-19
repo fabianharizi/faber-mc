@@ -9,16 +9,19 @@ mod commands;
 mod dev;
 mod download;
 mod error;
+mod fabric;
 mod install;
 mod java;
 mod log_parser;
 mod manager;
 mod mojang;
+mod paper;
 mod playit;
 mod process_guard;
 mod properties;
 mod settings;
 mod store;
+mod system;
 mod tray;
 
 use std::sync::atomic::Ordering;
@@ -87,6 +90,10 @@ pub fn run() {
             commands::delete_server,
             commands::open_server_folder,
             commands::list_versions,
+            commands::update_launch_settings,
+            commands::change_version,
+            commands::get_properties,
+            commands::set_properties,
             // Running servers
             commands::get_runtime,
             commands::list_runtimes,

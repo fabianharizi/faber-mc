@@ -16,9 +16,33 @@ export type ServerConfig = {
   /** What's downloaded in the server folder; null until the first install. */
   install: InstallInfo | null;
   eulaAccepted: boolean;
+  /** Custom JVM arguments; null = the defaults (Paper's recommended flags for Paper). */
+  jvmArgs: string | null;
 };
 
-export type InstallInfo = { mcVersion: string; javaMajor: number };
+export type InstallInfo = {
+  mcVersion: string;
+  /** The Java version it runs on. */
+  javaMajor: number;
+  /** The jar that's started. */
+  jar: string;
+  /** Like "Paper build 232" or "Fabric Loader 0.20.1". */
+  details: string | null;
+  /** Not a stable build (Paper right after a Minecraft release). */
+  experimental: boolean;
+  recommendedJvmArgs: string[];
+};
+
+/** One `key=value` line from server.properties. */
+export type Property = { key: string; value: string };
+
+export type PropertiesView = {
+  /** False until the first start creates the file. */
+  exists: boolean;
+  values: Property[];
+  /** Keys the app sets itself (read-only in the editor). */
+  managed: string[];
+};
 
 /** True when the downloaded files match the server's current version. */
 export function isInstalled(server: ServerConfig) {
@@ -67,7 +91,12 @@ export type NewServer = {
 
 export type McVersion = { id: string; kind: string };
 
-export type AppInfo = { version: string; dataDir: string };
+export type AppInfo = {
+  version: string;
+  dataDir: string;
+  /** The computer's memory; null if unknown. */
+  totalMemoryMb: number | null;
+};
 
 /** App-wide settings kept by the Rust side (src-tauri/src/settings.rs). */
 export type AppSettings = {
@@ -82,8 +111,15 @@ export const api = {
   renameServer: (id: string, name: string) => invoke<ServerConfig>("rename_server", { id, name }),
   deleteServer: (id: string) => invoke<void>("delete_server", { id }),
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),
-  listVersions: (includeSnapshots = false) =>
-    invoke<McVersion[]>("list_versions", { includeSnapshots }),
+  listVersions: (platform: Platform, includeSnapshots = false) =>
+    invoke<McVersion[]>("list_versions", { platform, includeSnapshots }),
+  updateLaunchSettings: (id: string, memoryMb: number, jvmArgs: string | null) =>
+    invoke<ServerConfig>("update_launch_settings", { id, memoryMb, jvmArgs }),
+  changeVersion: (id: string, version: string) =>
+    invoke<ServerConfig>("change_version", { id, version }),
+  getProperties: (id: string) => invoke<PropertiesView>("get_properties", { id }),
+  setProperties: (id: string, changes: Property[]) =>
+    invoke<void>("set_properties", { id, changes }),
   listRuntimes: () => invoke<RuntimeInfo[]>("list_runtimes"),
   getLog: (id: string) => invoke<string[]>("get_log", { id }),
   installServer: (id: string) => invoke<ServerConfig>("install_server", { id }),
@@ -111,13 +147,13 @@ export const PLATFORMS: { id: Platform; name: string; description: string; avail
       id: "paper",
       name: "Paper",
       description: "Faster server with support for Bukkit/Spigot plugins.",
-      available: false,
+      available: true,
     },
     {
       id: "fabric",
       name: "Fabric",
       description: "Lightweight mod loader for Fabric mods.",
-      available: false,
+      available: true,
     },
   ];
 

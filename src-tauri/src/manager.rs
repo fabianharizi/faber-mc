@@ -10,7 +10,7 @@
 //! server's full `RuntimeInfo`, so the UI never has to poll.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
@@ -156,6 +156,19 @@ fn not_running_error() -> anyhow::Error {
     UserError::Invalid("the server isn't running".into()).into()
 }
 
+/// How to start a server's Java process.
+pub struct Launch {
+    pub java: PathBuf,
+    pub dir: PathBuf,
+    /// The jar in `dir` to run.
+    pub jar: String,
+    /// Maximum heap (`-Xmx`).
+    pub memory_mb: u32,
+    /// Heap reserved at start (`-Xms`).
+    pub initial_memory_mb: u32,
+    pub jvm_args: Vec<String>,
+}
+
 /// Registered with Tauri as managed state; one for the whole app.
 #[derive(Default)]
 pub struct ServerManager {
@@ -228,27 +241,22 @@ impl ServerManager {
 
     // ---- Starting --------------------------------------------------------
 
-    pub async fn start(
-        &self,
-        app: &AppHandle,
-        id: &str,
-        java: &Path,
-        dir: &Path,
-        memory_mb: u32,
-    ) -> Result<()> {
+    pub async fn start(&self, app: &AppHandle, id: &str, launch: &Launch) -> Result<()> {
         let mut servers = self.servers.lock().await;
         let server = servers.entry(id.to_string()).or_default();
         if server.status.is_active() {
             return Err(busy_error(server.status));
         }
 
+        let java = &launch.java;
         let mut cmd = Command::new(java);
-        cmd.arg(format!("-Xmx{memory_mb}M"))
-            .arg(format!("-Xms{}M", memory_mb.min(1024)))
+        cmd.arg(format!("-Xmx{}M", launch.memory_mb))
+            .arg(format!("-Xms{}M", launch.initial_memory_mb))
+            .args(&launch.jvm_args)
             // Console text as UTF-8, so non-English chat shows correctly.
             .args(["-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
-            .args(["-jar", "server.jar", "nogui"])
-            .current_dir(dir)
+            .args(["-jar", launch.jar.as_str(), "nogui"])
+            .current_dir(&launch.dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

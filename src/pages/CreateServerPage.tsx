@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -15,8 +17,8 @@ import {
 import ErrorState from "@/components/ErrorState";
 import PageHeader from "@/components/PageHeader";
 import { errorMessage } from "@/api/errors";
-import { useCreateServer, useVersions } from "@/api/queries";
-import { PLATFORMS, type Platform } from "@/api/servers";
+import { useAppInfo, useCreateServer, useVersions } from "@/api/queries";
+import { PLATFORMS, platformName as platformNameFor, type Platform } from "@/api/servers";
 import { cn } from "@/lib/utils";
 
 const MEMORY_OPTIONS_GB = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -44,16 +46,28 @@ function Section({
 
 export default function CreateServerPage() {
   const navigate = useNavigate();
-  const versions = useVersions();
   const createServer = useCreateServer();
+  const info = useAppInfo();
 
   const [name, setName] = useState("");
   const [platform, setPlatform] = useState<Platform>("vanilla");
+  const [snapshots, setSnapshots] = useState(false);
+  const versions = useVersions(platform, snapshots);
   // `null` = "use the newest version" until the user picks one.
   const [version, setVersion] = useState<string | null>(null);
   const [memoryGb, setMemoryGb] = useState(DEFAULT_MEMORY_GB);
 
-  const selectedVersion = version ?? versions.data?.[0]?.id ?? "";
+  // Only offer what the computer has (keeping the default selectable).
+  const totalGb = info.data?.totalMemoryMb ? info.data.totalMemoryMb / 1024 : null;
+  const memoryOptions = MEMORY_OPTIONS_GB.filter(
+    (gb) => totalGb === null || gb <= totalGb || gb === DEFAULT_MEMORY_GB,
+  );
+
+  // A picked version stays only if the current list has it.
+  const selectedVersion =
+    (version && versions.data?.some((v) => v.id === version) ? version : null) ??
+    versions.data?.[0]?.id ??
+    "";
   const canSubmit = name.trim().length > 0 && selectedVersion !== "" && !createServer.isPending;
 
   function submit(e: FormEvent) {
@@ -123,7 +137,14 @@ export default function CreateServerPage() {
           </div>
         </Section>
 
-        <Section title="Minecraft version" hint="Players need the same version to join.">
+        <Section
+          title="Minecraft version"
+          hint={
+            platform === "vanilla"
+              ? "Players need the same version to join."
+              : `Versions ${platformNameFor(platform)} supports. Players need the same version to join.`
+          }
+        >
           {versions.error ? (
             <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
           ) : (
@@ -140,11 +161,20 @@ export default function CreateServerPage() {
                   <SelectItem key={v.id} value={v.id}>
                     {v.id}
                     {i === 0 && <span className="text-muted-foreground"> (latest)</span>}
+                    {v.kind !== "release" && (
+                      <span className="text-muted-foreground"> (snapshot)</span>
+                    )}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
+          <div className="flex items-center gap-2">
+            <Switch id="snapshots" checked={snapshots} onCheckedChange={setSnapshots} />
+            <Label htmlFor="snapshots" className="text-muted-foreground text-sm font-normal">
+              Show snapshots and pre-releases
+            </Label>
+          </div>
         </Section>
 
         <Section
@@ -156,7 +186,7 @@ export default function CreateServerPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {MEMORY_OPTIONS_GB.map((gb) => (
+              {memoryOptions.map((gb) => (
                 <SelectItem key={gb} value={String(gb)}>
                   {gb} GB
                 </SelectItem>

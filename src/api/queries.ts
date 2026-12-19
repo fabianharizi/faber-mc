@@ -6,6 +6,8 @@ import {
   stoppedRuntime,
   type AppSettings,
   type NewServer,
+  type Platform,
+  type Property,
   type RuntimeInfo,
   type ServerConfig,
 } from "./servers";
@@ -13,7 +15,8 @@ import {
 export const keys = {
   servers: ["servers"] as const,
   server: (id: string) => ["servers", id] as const,
-  versions: (snapshots: boolean) => ["versions", snapshots] as const,
+  versions: (platform: Platform, snapshots: boolean) => ["versions", platform, snapshots] as const,
+  properties: (id: string) => ["properties", id] as const,
   appInfo: ["appInfo"] as const,
   settings: ["settings"] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
@@ -46,10 +49,10 @@ export function useServer(id: string) {
   return useQuery({ queryKey: keys.server(id), queryFn: () => api.getServer(id) });
 }
 
-export function useVersions(includeSnapshots = false) {
+export function useVersions(platform: Platform, includeSnapshots = false) {
   return useQuery({
-    queryKey: keys.versions(includeSnapshots),
-    queryFn: () => api.listVersions(includeSnapshots),
+    queryKey: keys.versions(platform, includeSnapshots),
+    queryFn: () => api.listVersions(platform, includeSnapshots),
     // The version list changes rarely; don't refetch it on every visit.
     staleTime: 30 * 60 * 1000,
   });
@@ -129,5 +132,43 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: (settings: AppSettings) => api.updateSettings(settings),
     onSuccess: (settings) => client.setQueryData(keys.settings, settings),
+  });
+}
+
+export function useUpdateLaunchSettings() {
+  const setServer = useSetServer();
+  return useMutation({
+    mutationFn: ({
+      id,
+      memoryMb,
+      jvmArgs,
+    }: {
+      id: string;
+      memoryMb: number;
+      jvmArgs: string | null;
+    }) => api.updateLaunchSettings(id, memoryMb, jvmArgs),
+    onSuccess: setServer,
+  });
+}
+
+export function useChangeVersion() {
+  const setServer = useSetServer();
+  return useMutation({
+    mutationFn: ({ id, version }: { id: string; version: string }) =>
+      api.changeVersion(id, version),
+    onSuccess: setServer,
+  });
+}
+
+export function useProperties(id: string) {
+  return useQuery({ queryKey: keys.properties(id), queryFn: () => api.getProperties(id) });
+}
+
+export function useSetProperties() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: Property[] }) =>
+      api.setProperties(id, changes),
+    onSuccess: (_result, { id }) => client.invalidateQueries({ queryKey: keys.properties(id) }),
   });
 }

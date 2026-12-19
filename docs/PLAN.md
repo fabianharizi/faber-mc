@@ -104,6 +104,7 @@ Goal: answer the risky questions before building UI on top of them.
 **Done when:** a brand-new user can create a Vanilla server and join it from Minecraft on `localhost` without installing Java and without touching a terminal. ✅
 
 **Notes from building it:**
+
 - Minecraft 26.x writes joins and leaves as `System chat: <name> joined the game`. The log parser accepts both that and the older format.
 - macOS orphan protection (the watchdog) moved to Step 6, with the rest of the macOS work.
 - Added beyond the plan: a tray icon. Closing the window hides the app to the tray so servers keep running; Settings has a switch to make closing quit instead. That setting lives in `settings.json`, the first global setting the Rust side needs.
@@ -124,7 +125,15 @@ Goal: answer the risky questions before building UI on top of them.
 - Open the server folder in the system file manager.
 - Upgrade a server's version, with a warning to take a backup first.
 
-**Done when:** you can create, configure and play on Vanilla, Paper and Fabric servers for several Minecraft versions, including ones that need Java 8, 17 and 21+.
+**Done when:** you can create, configure and play on Vanilla, Paper and Fabric servers for several Minecraft versions, including ones that need Java 8, 17 and 21+. ✅
+
+**Notes from building it:**
+
+- PaperMC's current API is "Fill" v3 (`fill.papermc.io/v3`). It also gives the minimum Java version and recommended JVM flags for each Minecraft version, so the app uses those instead of hard-coding Aikar's flags. The newest stable build is preferred; versions that only have experimental builds (common right after a Minecraft release) get one, labeled as such.
+- Fabric publishes no checksum for its launcher jar. The app puts Mojang's checksum-verified `server.jar` next to it, so only the small launcher is unverified, and its cache name pins the exact loader and installer versions.
+- The loader and installer versions are picked automatically (newest stable). A picker can come later if mod users ask for it.
+- `gamemode` in server.properties only applies to new players. The editor explains this, adds `force-gamemode`, and offers to switch online players right away.
+- On 1.21.9+ PvP is a game rule, not a property, so the PvP field only shows when the file has it.
 
 ---
 
