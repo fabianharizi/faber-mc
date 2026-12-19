@@ -41,6 +41,7 @@ hex = "0.4"
 zip = "2"
 flate2 = "1"
 tar = "0.4"
+tauri-plugin-notification = "2"
 
 # Orphan protection: make sure server processes die if the app crashes.
 [target.'cfg(windows)'.dependencies]

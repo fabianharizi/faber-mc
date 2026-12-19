@@ -1,5 +1,5 @@
 // Subscriptions to events the Rust side sends (see `app.emit` in src-tauri).
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, type RuntimeMap } from "./queries";
@@ -52,7 +52,10 @@ export function useInstallProgress(id: string) {
 
 const MAX_LINES = 1000;
 
-/** The server's console: recent lines from the backend, then new ones as they arrive. */
+/**
+ * The server's console: recent lines from the backend, then new ones as they
+ * arrive. `clear` empties this view only (the server keeps its log).
+ */
 export function useServerLog(id: string) {
   const [lines, setLines] = useState<string[]>([]);
 
@@ -87,5 +90,6 @@ export function useServerLog(id: string) {
     };
   }, [id]);
 
-  return lines;
+  const clear = useCallback(() => setLines([]), []);
+  return { lines, clear };
 }

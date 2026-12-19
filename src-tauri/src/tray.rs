@@ -4,6 +4,9 @@
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Manager};
+use tauri_plugin_notification::NotificationExt;
+
+use crate::settings::SettingsStore;
 
 /// Bring the main window back from the tray (or from behind other windows).
 pub fn show_window(app: &AppHandle) {
@@ -12,6 +15,29 @@ pub fn show_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// The first time the window hides to the tray, tell the user where the app
+/// went (a system notification), so it doesn't look like it quit.
+pub fn notify_hidden_once(app: &AppHandle) {
+    let Some(settings) = app.state::<SettingsStore>().first_tray_notice() else {
+        return;
+    };
+    let _ = app
+        .notification()
+        .builder()
+        .title("MC Server GUI is still running")
+        .body(
+            "Your servers keep running in the background. Click the icon in the tray \
+             (next to the clock, maybe under ^) to open the app, or right-click it to quit.",
+        )
+        .show();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = app.state::<SettingsStore>().set(settings).await {
+            eprintln!("could not save settings: {e:#}");
+        }
+    });
 }
 
 pub fn create(app: &App) -> tauri::Result<()> {

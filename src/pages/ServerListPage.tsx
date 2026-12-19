@@ -1,98 +1,172 @@
+// App home: the "last played" server as a big banner, then every server as
+// a tile. Design: docs/design/screens/01-server-list.png.
 import { Link } from "react-router";
-import { PlusIcon, ServerIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CheckIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AddressLabel } from "@/components/AddressBar";
+import Banner from "@/components/Banner";
 import ErrorState from "@/components/ErrorState";
-import PageHeader from "@/components/PageHeader";
-import StatusBadge from "@/components/StatusBadge";
+import StatusDot from "@/components/StatusDot";
 import { useRuntime, useServers } from "@/api/queries";
-import { platformName, type ServerConfig } from "@/api/servers";
-import { formatMemory } from "@/lib/format";
+import { platformName, type RuntimeInfo, type ServerConfig } from "@/api/servers";
+import { serverAddress, useCopy } from "@/lib/address";
+import { SERVER_ICONS } from "@/lib/art";
+import { STATUS_LABEL } from "@/lib/status";
+import { cn } from "@/lib/utils";
+
+/** "Running · 3 online", "Stopped · Paper 1.21.4", "Crashed · <reason>". */
+function statusLine(server: ServerConfig, runtime: RuntimeInfo) {
+  const label = STATUS_LABEL[runtime.status];
+  const meta = `${platformName(server.platform)} ${server.mcVersion}`;
+  switch (runtime.status) {
+    case "running":
+      return `${label} · ${runtime.players.length} online · ${meta}`;
+    case "crashed":
+      return runtime.lastError ? `${label} · ${runtime.lastError}` : label;
+    default:
+      return `${label} · ${meta}`;
+  }
+}
+
+/** The server shown big at the top: the one started most recently. */
+function pickHero(servers: ServerConfig[]) {
+  const played = servers.filter((s) => s.lastStartedAt !== null);
+  if (played.length === 0) return { server: servers[servers.length - 1], label: "Newest server" };
+  const last = played.reduce((a, b) => ((b.lastStartedAt ?? 0) > (a.lastStartedAt ?? 0) ? b : a));
+  return { server: last, label: "Last played" };
+}
+
+function Hero({ server, label }: { server: ServerConfig; label: string }) {
+  const runtime = useRuntime(server.id);
+  const { copied, copy } = useCopy();
+  return (
+    <>
+      <Banner
+        banner={server.banner}
+        gradient="from-transparent from-35% to-black/75"
+        className="h-85"
+      >
+        <div className="absolute inset-x-10 bottom-7 flex flex-col gap-2">
+          <span className="w-fit rounded-sm bg-black/60 px-2 py-0.5 text-xs font-bold tracking-[0.12em] uppercase">
+            {label}
+          </span>
+          <h1 className="truncate text-[40px] leading-tight font-extrabold [text-shadow:0_2px_12px_rgba(0,0,0,0.5)]">
+            {server.name}
+          </h1>
+          <span className="flex items-center gap-2 text-[#e6e6e6]">
+            <StatusDot status={runtime.status} />
+            <span className="truncate">{statusLine(server, runtime)}</span>
+          </span>
+        </div>
+      </Banner>
+      <div className="bg-bar border-border-bar flex flex-wrap items-center justify-between gap-5 border-b px-10 py-4.5">
+        <AddressLabel server={server} />
+        <Button variant="green" size="play" asChild>
+          <Link to={`/servers/${server.id}`}>Open server</Link>
+        </Button>
+        <Button variant="outline" size="xl" onClick={() => copy(serverAddress(server))}>
+          {copied && <CheckIcon />}
+          {copied ? "Copied" : "Copy address"}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ServerTile({ server }: { server: ServerConfig }) {
+  const runtime = useRuntime(server.id);
+  return (
+    <Link
+      to={`/servers/${server.id}`}
+      className="bg-card flex flex-col overflow-hidden rounded-md outline-offset-0 hover:outline-2 hover:outline-white focus-visible:outline-2 focus-visible:outline-white"
+    >
+      <Banner
+        banner={server.banner}
+        gradient="from-transparent to-transparent"
+        className="h-27.5"
+      />
+      <div className="flex min-w-0 flex-col gap-1 px-3.5 py-3">
+        <b className="truncate text-[15px] font-bold">{server.name}</b>
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-1.5 text-[13px]",
+            runtime.status === "crashed" ? "text-[#ff8a80]" : "text-muted-foreground",
+          )}
+        >
+          <StatusDot status={runtime.status} className="size-1.75" />
+          <span className="truncate">{statusLine(server, runtime)}</span>
+        </span>
+      </div>
+    </Link>
+  );
+}
 
 function NewServerButton() {
   return (
-    <Button asChild>
+    <Button variant="secondary" size="lg" className="h-9 px-3.5 font-bold" asChild>
       <Link to="/servers/new">
-        <PlusIcon />
+        <PlusIcon className="size-3.5" strokeWidth={3} />
         New server
       </Link>
     </Button>
   );
 }
 
-function ServerCard({ server }: { server: ServerConfig }) {
-  const runtime = useRuntime(server.id);
+function Welcome() {
   return (
-    <Link to={`/servers/${server.id}`} className="group rounded-xl focus-visible:outline-none">
-      <Card className="group-hover:border-foreground/20 group-focus-visible:ring-ring h-full transition-colors group-focus-visible:ring-2">
-        <CardHeader>
-          <div className="flex items-start justify-between gap-2">
-            <CardTitle className="truncate">{server.name}</CardTitle>
-            <StatusBadge status={runtime.status} />
-          </div>
-          <CardDescription className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">
-              {platformName(server.platform)} {server.mcVersion}
-            </Badge>
-            <span>{formatMemory(server.memoryMb)}</span>
-            <span>·</span>
-            <span>Port {server.port}</span>
-            {runtime.status === "running" && (
-              <>
-                <span>·</span>
-                <span>
-                  {runtime.players.length} {runtime.players.length === 1 ? "player" : "players"}
-                </span>
-              </>
-            )}
-          </CardDescription>
-        </CardHeader>
-      </Card>
-    </Link>
+    <div className="mx-auto flex max-w-md flex-col items-center px-8 py-24 text-center">
+      <img src={SERVER_ICONS.grass} alt="" className="pixelated size-20" />
+      <h1 className="mt-6 text-[28px] font-extrabold">No servers yet</h1>
+      <p className="text-muted-foreground mt-2 mb-8">
+        Create your first server: pick a name and a Minecraft version, and the app downloads
+        everything it needs, Java included.
+      </p>
+      <Button variant="green" size="play" asChild>
+        <Link to="/servers/new">Create a server</Link>
+      </Button>
+    </div>
   );
 }
 
 export default function ServerListPage() {
   const { data: servers, isPending, error, refetch } = useServers();
 
+  if (isPending) {
+    return (
+      <>
+        <Skeleton className="h-85 rounded-none" />
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 px-10 py-7">
+          <Skeleton className="h-44" />
+          <Skeleton className="h-44" />
+        </div>
+      </>
+    );
+  }
+  if (error) {
+    return (
+      <div className="p-10">
+        <ErrorState error={error} onRetry={() => refetch()} />
+      </div>
+    );
+  }
+  if (servers.length === 0) return <Welcome />;
+
+  const hero = pickHero(servers);
   return (
     <>
-      <PageHeader
-        title="Servers"
-        description="Each server has its own world, version and settings."
-        actions={servers && servers.length > 0 && <NewServerButton />}
-      />
-
-      {isPending && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-        </div>
-      )}
-
-      {error && <ErrorState error={error} onRetry={() => refetch()} />}
-
-      {servers && servers.length === 0 && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-16 text-center">
-          <ServerIcon className="text-muted-foreground size-10" />
-          <h2 className="mt-4 text-lg font-medium">No servers yet</h2>
-          <p className="text-muted-foreground mt-1 mb-6 max-w-sm text-sm">
-            Create your first server: pick a name and a Minecraft version, and the app takes care of
-            the rest.
-          </p>
+      <Hero server={hero.server} label={hero.label} />
+      <section className="flex flex-col gap-4 px-10 pt-7 pb-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="label-caps">All servers</h2>
           <NewServerButton />
         </div>
-      )}
-
-      {servers && servers.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
           {servers.map((server) => (
-            <ServerCard key={server.id} server={server} />
+            <ServerTile key={server.id} server={server} />
           ))}
         </div>
-      )}
+      </section>
     </>
   );
 }

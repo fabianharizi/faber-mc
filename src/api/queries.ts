@@ -111,8 +111,25 @@ export function useAcceptEula() {
   return useMutation({ mutationFn: api.acceptEula, onSuccess: setServer });
 }
 
+/** Starting updates "last played", so the server list is refreshed. */
+function useRefreshServersAfter<T>(mutationFn: (id: string) => Promise<T>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (_result, id) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.servers, exact: true }),
+        client.invalidateQueries({ queryKey: keys.server(id) }),
+      ]),
+  });
+}
+
 export function useStartServer() {
-  return useMutation({ mutationFn: api.startServer });
+  return useRefreshServersAfter(api.startServer);
+}
+
+export function useRestartServer() {
+  return useRefreshServersAfter(api.restartServer);
 }
 
 export function useStopServer() {

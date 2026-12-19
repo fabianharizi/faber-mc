@@ -1,4 +1,4 @@
-import { FolderOpenIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { FolderOpenIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -8,16 +8,8 @@ import PageHeader from "@/components/PageHeader";
 import { errorMessage } from "@/api/errors";
 import { useAppInfo, useSettings, useUpdateSettings } from "@/api/queries";
 import { api } from "@/api/servers";
-import { setTheme, useTheme, type Theme } from "@/lib/theme";
-
-const THEMES: { id: Theme; label: string; icon: typeof SunIcon }[] = [
-  { id: "light", label: "Light", icon: SunIcon },
-  { id: "dark", label: "Dark", icon: MoonIcon },
-  { id: "system", label: "System", icon: MonitorIcon },
-];
 
 export default function SettingsPage() {
-  const theme = useTheme();
   const info = useAppInfo();
   const settings = useSettings();
   const updateSettings = useUpdateSettings();
@@ -26,25 +18,6 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="grid gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Appearance</CardTitle>
-          </CardHeader>
-          <CardContent className="flex gap-2">
-            {THEMES.map(({ id, label, icon: Icon }) => (
-              <Button
-                key={id}
-                variant={theme === id ? "default" : "outline"}
-                onClick={() => setTheme(id)}
-                aria-pressed={theme === id}
-              >
-                <Icon />
-                {label}
-              </Button>
-            ))}
-          </CardContent>
-        </Card>
-
         <Card>
           <CardHeader>
             <CardTitle>Window</CardTitle>

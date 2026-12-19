@@ -212,6 +212,38 @@ pub async fn start_server(
     manager: State<'_, ServerManager>,
     id: String,
 ) -> CommandResult<()> {
+    start(&app, &store, &manager, &id).await
+}
+
+/// Stop the server cleanly, wait until it has exited, then start it again.
+#[tauri::command]
+pub async fn restart_server(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+) -> CommandResult<()> {
+    if manager.is_active(&id).await {
+        manager.stop(&app, &id).await?;
+        // `stop` kills the server after 30 seconds, so this always ends.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+        while manager.is_active(&id).await {
+            if std::time::Instant::now() > deadline {
+                return Err(invalid("the server didn't stop, so it wasn't restarted"));
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+    }
+    start(&app, &store, &manager, &id).await
+}
+
+async fn start(
+    app: &AppHandle,
+    store: &ServerStore,
+    manager: &ServerManager,
+    id: &str,
+) -> CommandResult<()> {
+    let id = id.to_string();
     let config = store.get(&id).await?;
     let Some(installed) = config.installed() else {
         return Err(invalid("install the server first"));
@@ -219,7 +251,7 @@ pub async fn start_server(
     if !config.eula_accepted {
         return Err(invalid("you need to accept the Minecraft EULA first"));
     }
-    let java = install::java_for(&app, installed).await?;
+    let java = install::java_for(app, installed).await?;
     let dir = store.server_dir(&id)?;
 
     // Minecraft reads these on start. Written every time, so changes in the
@@ -267,7 +299,12 @@ pub async fn start_server(
         initial_memory_mb,
         jvm_args,
     };
-    manager.start(&app, &id, &launch).await?;
+    manager.start(app, &id, &launch).await?;
+    store
+        .update(&id, |c| {
+            c.last_started_at = Some(crate::store::now_millis())
+        })
+        .await?;
     Ok(())
 }
 
@@ -395,6 +432,9 @@ pub async fn update_settings(
     store: State<'_, SettingsStore>,
     settings: AppSettings,
 ) -> CommandResult<AppSettings> {
+    // The UI doesn't manage this flag; keep it once it's set.
+    let mut settings = settings;
+    settings.tray_notice_shown |= store.get().tray_notice_shown;
     store.set(settings.clone()).await?;
     Ok(settings)
 }

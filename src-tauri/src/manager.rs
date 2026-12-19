@@ -9,7 +9,7 @@
 //! Every state change is sent to the UI as a `server-runtime` event with the
 //! server's full `RuntimeInfo`, so the UI never has to poll.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
@@ -30,6 +30,8 @@ use crate::store::now_millis;
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Console lines kept per server (older ones are dropped).
 const LOG_LINES: usize = 1000;
+/// "Recent activity" entries kept per server.
+const ACTIVITY_ITEMS: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -64,10 +66,27 @@ impl Status {
 pub struct RuntimeInfo {
     id: String,
     status: Status,
-    players: Vec<String>,
+    players: Vec<OnlinePlayer>,
     last_error: Option<String>,
     /// When the current run started (ms since 1970), for showing uptime.
     started_at: Option<u64>,
+    /// Newest first: joins, leaves, starts, stops and crashes this session.
+    activity: Vec<Activity>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnlinePlayer {
+    name: String,
+    /// When they joined (ms since 1970).
+    joined_at: u64,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Activity {
+    text: String,
+    /// When it happened (ms since 1970).
+    at: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -78,7 +97,9 @@ struct LogLine {
 
 struct Instance {
     status: Status,
-    players: BTreeSet<String>,
+    /// Online players and when they joined.
+    players: BTreeMap<String, u64>,
+    activity: VecDeque<Activity>,
     last_error: Option<String>,
     started_at: Option<u64>,
     log: VecDeque<String>,
@@ -96,7 +117,8 @@ impl Default for Instance {
     fn default() -> Self {
         Instance {
             status: Status::Stopped,
-            players: BTreeSet::new(),
+            players: BTreeMap::new(),
+            activity: VecDeque::new(),
             last_error: None,
             started_at: None,
             log: VecDeque::new(),
@@ -113,10 +135,28 @@ impl Instance {
         RuntimeInfo {
             id: id.to_string(),
             status: self.status,
-            players: self.players.iter().cloned().collect(),
+            players: self
+                .players
+                .iter()
+                .map(|(name, &joined_at)| OnlinePlayer {
+                    name: name.clone(),
+                    joined_at,
+                })
+                .collect(),
             last_error: self.last_error.clone(),
             started_at: self.started_at,
+            activity: self.activity.iter().rev().cloned().collect(),
         }
+    }
+
+    fn record(&mut self, text: impl Into<String>) {
+        if self.activity.len() == ACTIVITY_ITEMS {
+            self.activity.pop_front();
+        }
+        self.activity.push_back(Activity {
+            text: text.into(),
+            at: now_millis(),
+        });
     }
 
     fn push_log(&mut self, line: String) {
@@ -316,8 +356,10 @@ impl ServerManager {
         let clean_exit = matches!(&result, Ok(status) if status.success());
         if server.stop_requested || clean_exit {
             server.status = Status::Stopped;
+            server.record("Server stopped");
         } else {
             server.status = Status::Crashed;
+            server.record("Server crashed");
             if server.last_error.is_none() {
                 server.last_error = Some(match result {
                     Ok(status) => format!(
@@ -345,10 +387,18 @@ impl ServerManager {
         let changed = match log_parser::parse(&line) {
             Some(LogEvent::Ready) if server.status == Status::Starting => {
                 server.status = Status::Running;
+                server.record("Server started");
                 true
             }
-            Some(LogEvent::Joined(name)) => server.players.insert(name.to_string()),
-            Some(LogEvent::Left(name)) => server.players.remove(name),
+            Some(LogEvent::Joined(name)) => {
+                server.record(format!("{name} joined"));
+                server.players.insert(name.to_string(), now_millis());
+                true
+            }
+            Some(LogEvent::Left(name)) => {
+                server.record(format!("{name} left"));
+                server.players.remove(name).is_some()
+            }
             Some(LogEvent::PortInUse) => {
                 server.last_error = Some(
                     "another program is already using this server's port. Close it, or change \

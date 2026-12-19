@@ -53,6 +53,7 @@ pub(crate) fn request_quit(app: &AppHandle) {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(manager::ServerManager::default())
         .manage(commands::Quitting::default())
         .manage(playit::PlayitState::default())
@@ -75,6 +76,7 @@ pub fn run() {
                 if !quitting && app.state::<settings::SettingsStore>().get().close_to_tray {
                     api.prevent_close();
                     let _ = window.hide();
+                    tray::notify_hidden_once(app);
                 } else if should_ask_before_closing(app) {
                     api.prevent_close();
                     let _ = app.emit("close-requested", ());
@@ -101,6 +103,7 @@ pub fn run() {
             commands::install_server,
             commands::accept_eula,
             commands::start_server,
+            commands::restart_server,
             commands::stop_server,
             commands::force_stop_server,
             commands::send_command,

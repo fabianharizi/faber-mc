@@ -4,12 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { applyTheme } from "@/lib/theme";
 import { router } from "@/router";
 import "./index.css";
 
-// Set the theme class before the first render, so there's no flash of light theme.
-applyTheme();
+// Dark-only: shadcn components style themselves with `dark:` variants.
+document.documentElement.classList.add("dark");
 
 const queryClient = new QueryClient({
   defaultOptions: {

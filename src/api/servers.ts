@@ -18,6 +18,12 @@ export type ServerConfig = {
   eulaAccepted: boolean;
   /** Custom JVM arguments; null = the defaults (Paper's recommended flags for Paper). */
   jvmArgs: string | null;
+  /** Pixel-art banner name (see src/lib/art.ts). */
+  banner: string;
+  /** Server icon name (see src/lib/art.ts). */
+  icon: string;
+  /** When it was last started (ms since 1970); null if never. */
+  lastStartedAt: number | null;
 };
 
 export type InstallInfo = {
@@ -56,11 +62,16 @@ export type ServerStatus =
 export type RuntimeInfo = {
   id: string;
   status: ServerStatus;
-  players: string[];
+  players: OnlinePlayer[];
   lastError: string | null;
   /** When the current run started, ms since 1970. */
   startedAt: number | null;
+  /** Newest first: joins, leaves, starts, stops and crashes this session. */
+  activity: Activity[];
 };
+
+export type OnlinePlayer = { name: string; /** ms since 1970 */ joinedAt: number };
+export type Activity = { text: string; /** ms since 1970 */ at: number };
 
 /** Sent as `install-progress` events while files download. */
 export type InstallProgress = {
@@ -74,7 +85,7 @@ export type InstallProgress = {
 export type LogLine = { id: string; line: string };
 
 export function stoppedRuntime(id: string): RuntimeInfo {
-  return { id, status: "stopped", players: [], lastError: null, startedAt: null };
+  return { id, status: "stopped", players: [], lastError: null, startedAt: null, activity: [] };
 }
 
 /** Busy: can't be started, installed or deleted right now. */
@@ -87,6 +98,8 @@ export type NewServer = {
   platform: Platform;
   mcVersion: string;
   memoryMb: number;
+  banner?: string;
+  icon?: string;
 };
 
 export type McVersion = { id: string; kind: string };
@@ -102,6 +115,8 @@ export type AppInfo = {
 export type AppSettings = {
   /** Closing the window hides the app to the tray instead of quitting. */
   closeToTray: boolean;
+  /** Managed by the backend: the "still running in the tray" notice was shown. */
+  trayNoticeShown: boolean;
 };
 
 export const api = {
@@ -126,6 +141,7 @@ export const api = {
   acceptEula: (id: string) => invoke<ServerConfig>("accept_eula", { id }),
   startServer: (id: string) => invoke<void>("start_server", { id }),
   stopServer: (id: string) => invoke<void>("stop_server", { id }),
+  restartServer: (id: string) => invoke<void>("restart_server", { id }),
   forceStopServer: (id: string) => invoke<void>("force_stop_server", { id }),
   sendCommand: (id: string, command: string) => invoke<void>("send_command", { id, command }),
   quitApp: () => invoke<void>("quit_app"),

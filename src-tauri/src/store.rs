@@ -55,6 +55,23 @@ pub struct ServerConfig {
     /// recommended flags for Paper, nothing for the others).
     #[serde(default)]
     pub jvm_args: Option<String>,
+    /// Pixel-art banner shown behind the server's name (see `BANNERS`).
+    #[serde(default = "default_art")]
+    pub banner: String,
+    /// Small square icon (see `ICONS`).
+    #[serde(default = "default_art")]
+    pub icon: String,
+    /// When it was last started (ms since 1970), for "last played".
+    #[serde(default)]
+    pub last_started_at: Option<u64>,
+}
+
+/// Banner and icon names the UI has pictures for.
+pub const BANNERS: &[&str] = &["grass", "snow", "desert", "purple", "night"];
+pub const ICONS: &[&str] = &["grass", "stone", "gem", "copper", "island"];
+
+fn default_art() -> String {
+    "grass".into()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -112,6 +129,10 @@ pub struct NewServer {
     pub platform: Platform,
     pub mc_version: String,
     pub memory_mb: u32,
+    #[serde(default)]
+    pub banner: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 pub struct ServerStore {
@@ -170,6 +191,8 @@ impl ServerStore {
     pub async fn create(&self, new: NewServer) -> Result<ServerConfig> {
         let name = validate_name(&new.name)?;
         validate_memory(new.memory_mb)?;
+        let banner = pick_art(new.banner, BANNERS, "banner")?;
+        let icon = pick_art(new.icon, ICONS, "icon")?;
         if new.mc_version.trim().is_empty() {
             return Err(UserError::Invalid("pick a Minecraft version".into()).into());
         }
@@ -188,6 +211,9 @@ impl ServerStore {
             install: None,
             eula_accepted: false,
             jvm_args: None,
+            banner,
+            icon,
+            last_started_at: None,
         };
         let dir = self.dir(&config.id)?;
         tokio::fs::create_dir_all(&dir)
@@ -273,6 +299,15 @@ fn validate_name(name: &str) -> Result<String> {
     Ok(name.to_string())
 }
 
+/// One of `allowed`, or the default if none was chosen.
+fn pick_art(chosen: Option<String>, allowed: &[&str], what: &str) -> Result<String> {
+    match chosen {
+        None => Ok(default_art()),
+        Some(name) if allowed.contains(&name.as_str()) => Ok(name),
+        Some(name) => Err(UserError::Invalid(format!("unknown {what} “{name}”")).into()),
+    }
+}
+
 fn validate_memory(memory_mb: u32) -> Result<()> {
     if !(MIN_MEMORY_MB..=MAX_MEMORY_MB).contains(&memory_mb) {
         return Err(UserError::Invalid(format!(
@@ -356,6 +391,8 @@ mod tests {
             platform: Platform::Vanilla,
             mc_version: "1.21.4".into(),
             memory_mb: 2048,
+            banner: None,
+            icon: None,
         }
     }
 

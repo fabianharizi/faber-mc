@@ -1,5 +1,4 @@
-// Uses our own theme store (src/lib/theme.ts) instead of next-themes.
-import { useTheme } from "@/lib/theme";
+// The app is dark-only, so the theme is fixed (no next-themes).
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import {
   CircleCheckIcon,
@@ -10,11 +9,9 @@ import {
 } from "lucide-react";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const theme = useTheme();
-
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme="dark"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

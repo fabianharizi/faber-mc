@@ -16,12 +16,15 @@ pub struct AppSettings {
     /// Closing the window hides it to the tray (servers keep running)
     /// instead of quitting.
     pub close_to_tray: bool,
+    /// The "still running in the tray" notification was shown once already.
+    pub tray_notice_shown: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         AppSettings {
             close_to_tray: true,
+            tray_notice_shown: false,
         }
     }
 }
@@ -46,6 +49,17 @@ impl SettingsStore {
 
     pub fn get(&self) -> AppSettings {
         self.current.lock().unwrap().clone()
+    }
+
+    /// Marks the tray notice as shown. Returns the settings to save if this is
+    /// the first time, `None` if it was shown before.
+    pub fn first_tray_notice(&self) -> Option<AppSettings> {
+        let mut current = self.current.lock().unwrap();
+        if current.tray_notice_shown {
+            return None;
+        }
+        current.tray_notice_shown = true;
+        Some(current.clone())
     }
 
     pub async fn set(&self, settings: AppSettings) -> Result<()> {

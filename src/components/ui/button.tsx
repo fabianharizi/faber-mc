@@ -10,7 +10,16 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-border-strong bg-transparent font-bold hover:bg-card-hover hover:text-foreground aria-expanded:bg-card-hover aria-expanded:text-foreground",
+        // Launcher theme: the green "play" button, with a darker bottom edge.
+        green:
+          "rounded-md border-0 border-b-3 border-green-edge bg-green font-extrabold tracking-[0.04em] text-white uppercase hover:bg-green-hover",
+        red: "rounded-md border-0 border-b-3 border-red-edge bg-red font-extrabold tracking-[0.04em] text-white uppercase hover:bg-red/85",
+        // For buttons on top of a banner image.
+        translucent:
+          "border-white/35 bg-black/55 font-bold text-white hover:bg-black/70 disabled:opacity-100 disabled:text-soft",
+        "destructive-outline":
+          "border-red-soft/60 bg-transparent font-bold text-red-soft hover:bg-red-bg",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -25,6 +34,9 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        xl: "h-11 gap-2 px-4",
+        /** The big green button: once per screen, for the main action. */
+        play: "h-14 min-w-65 border-b-4 px-8 text-xl tracking-[0.06em]",
         icon: "size-8",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
