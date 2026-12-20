@@ -45,8 +45,12 @@ export function useServers() {
   return useQuery({ queryKey: keys.servers, queryFn: api.listServers });
 }
 
-export function useServer(id: string) {
-  return useQuery({ queryKey: keys.server(id), queryFn: () => api.getServer(id) });
+export function useServer(id: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.server(id),
+    queryFn: () => api.getServer(id),
+    enabled: enabled && id !== "",
+  });
 }
 
 export function useVersions(platform: Platform, includeSnapshots = false) {

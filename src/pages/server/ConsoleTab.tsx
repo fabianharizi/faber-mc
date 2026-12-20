@@ -91,7 +91,7 @@ export default function ConsoleTab() {
   }
 
   return (
-    <div className="bg-console border-border-bar flex h-[max(440px,calc(100vh-360px))] flex-col overflow-hidden rounded-md border">
+    <div className="bg-console border-border-bar flex h-[max(440px,calc(100vh-396px))] flex-col overflow-hidden rounded-md border">
       <div className="bg-bar border-border-bar text-muted-foreground flex flex-wrap items-center gap-3 border-b px-3.5 py-2.5 text-xs">
         <span className="flex items-center gap-1.5 font-extrabold tracking-[0.08em] uppercase">
           <span

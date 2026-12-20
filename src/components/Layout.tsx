@@ -2,8 +2,8 @@ import { NavLink, Outlet } from "react-router";
 import { FlaskConicalIcon, ServerIcon, SettingsIcon, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import QuitDialog from "@/components/QuitDialog";
+import TitleBar from "@/components/TitleBar";
 import { useRuntimeEvents } from "@/api/events";
-import { SERVER_ICONS } from "@/lib/art";
 import { cn } from "@/lib/utils";
 
 /** A 52×52 square in the rail; the active one gets a tile and a green bar. */
@@ -41,28 +41,25 @@ function RailItem({ to, icon: Icon, label }: { to: string; icon: LucideIcon; lab
 export default function Layout() {
   useRuntimeEvents();
   return (
-    <div className="flex h-screen">
-      <nav
-        aria-label="App"
-        className="bg-rail flex w-21 shrink-0 flex-col items-center gap-2.5 px-3 py-4"
-      >
-        <img
-          src={SERVER_ICONS.grass}
-          alt=""
-          className="pixelated mb-2.5 size-11"
-          draggable={false}
-        />
-        <RailItem to="/servers" icon={ServerIcon} label="Servers" />
-        <RailItem to="/settings" icon={SettingsIcon} label="Settings" />
-        <div className="flex-1" />
-        {/* Temporary tunnel test page; only in development builds. */}
-        {import.meta.env.DEV && <RailItem to="/dev" icon={FlaskConicalIcon} label="Dev" />}
-        {/* The update button (Step 6) goes here. */}
-        <div className="size-13" aria-hidden />
-      </nav>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <Outlet />
-      </main>
+    <div className="flex h-screen flex-col">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1">
+        <nav
+          aria-label="App"
+          className="bg-rail flex w-21 shrink-0 flex-col items-center gap-2.5 px-3 py-4"
+        >
+          <RailItem to="/servers" icon={ServerIcon} label="Servers" />
+          <RailItem to="/settings" icon={SettingsIcon} label="Settings" />
+          <div className="flex-1" />
+          {/* Temporary tunnel test page; only in development builds. */}
+          {import.meta.env.DEV && <RailItem to="/dev" icon={FlaskConicalIcon} label="Dev" />}
+          {/* The update button (Step 6) goes here. */}
+          <div className="size-13" aria-hidden />
+        </nav>
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
+      </div>
       <QuitDialog />
     </div>
   );
