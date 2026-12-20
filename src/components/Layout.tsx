@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
-import { FlaskConicalIcon, ServerIcon, SettingsIcon, type LucideIcon } from "lucide-react";
+import { ServerIcon, SettingsIcon, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import QuitDialog from "@/components/QuitDialog";
 import TitleBar from "@/components/TitleBar";
@@ -53,8 +53,6 @@ export default function Layout() {
           <RailItem to="/servers" icon={ServerIcon} label="Servers" />
           <RailItem to="/settings" icon={SettingsIcon} label="Settings" />
           <div className="flex-1" />
-          {/* Temporary tunnel test page; only in development builds. */}
-          {import.meta.env.DEV && <RailItem to="/dev" icon={FlaskConicalIcon} label="Dev" />}
           {/* The update button (Step 6) goes here. */}
           <div className="size-13" aria-hidden />
         </nav>
@@ -63,15 +61,6 @@ export default function Layout() {
         </main>
       </div>
       <QuitDialog />
-    </div>
-  );
-}
-
-/** Centered, padded column for simple pages (Settings, Create, Dev). */
-export function PaddedPage() {
-  return (
-    <div className="mx-auto max-w-4xl px-10 py-8">
-      <Outlet />
     </div>
   );
 }

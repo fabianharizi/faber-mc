@@ -7,6 +7,7 @@ import {
   type AppSettings,
   type NewServer,
   type ServerSetup,
+  type Sharing,
   type Platform,
   type Property,
   type RuntimeInfo,
@@ -21,6 +22,9 @@ export const keys = {
   appInfo: ["appInfo"] as const,
   settings: ["settings"] as const,
   javaRuntimes: ["javaRuntimes"] as const,
+  /** Kept fresh by `playit-update` events. */
+  playit: ["playit"] as const,
+  lanAddress: ["lanAddress"] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
   runtimes: ["runtimes"] as const,
 };
@@ -172,6 +176,23 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: (settings: AppSettings) => api.updateSettings(settings),
     onSuccess: (settings) => client.setQueryData(keys.settings, settings),
+  });
+}
+
+export function usePlayit() {
+  return useQuery({ queryKey: keys.playit, queryFn: api.playitStatus, staleTime: Infinity });
+}
+
+export function useLanAddress() {
+  // The network can change (Wi-Fi to cable); check again now and then.
+  return useQuery({ queryKey: keys.lanAddress, queryFn: api.lanAddress, staleTime: 60_000 });
+}
+
+export function useSetSharing() {
+  const setServer = useSetServer();
+  return useMutation({
+    mutationFn: ({ id, sharing }: { id: string; sharing: Sharing }) => api.setSharing(id, sharing),
+    onSuccess: setServer,
   });
 }
 

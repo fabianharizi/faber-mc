@@ -77,6 +77,14 @@ pub struct ServerConfig {
     /// `None` for servers made before the create wizard asked.
     #[serde(default)]
     pub sharing: Option<Sharing>,
+    /// The playit.gg address, remembered so it shows while the server (and
+    /// with it the tunnel agent) is stopped.
+    #[serde(default)]
+    pub playit_address: Option<String>,
+    /// This server's tunnel on the linked playit.gg account. Tunnels are
+    /// matched by this ID, never by port.
+    #[serde(default)]
+    pub playit_tunnel_id: Option<String>,
     /// Console commands to run once the server is up for the first time
     /// (like making its owner an operator). Cleared after they ran.
     #[serde(default)]
@@ -235,6 +243,8 @@ impl ServerStore {
             icon,
             last_started_at: None,
             sharing: new.sharing,
+            playit_address: None,
+            playit_tunnel_id: None,
             first_start_commands: Vec::new(),
         };
         let dir = self.dir(&config.id)?;

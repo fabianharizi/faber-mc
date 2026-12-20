@@ -35,7 +35,7 @@ pub fn parse(line: &str) -> Option<LogEvent<'_>> {
 }
 
 /// Java names: 3–16 letters, digits or `_`. Bedrock players joining through
-/// Geyser/Floodgate (Step 5) get a `.` prefix. Checking this means a chat
+/// Geyser/Floodgate (Bedrock crossplay, Step 7) get a `.` prefix. Checking this means a chat
 /// message like `<Steve> Bob joined the game` can't fake a join.
 fn is_player_name(name: &str) -> bool {
     let name = name.strip_prefix('.').unwrap_or(name);

@@ -2,23 +2,35 @@ import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FolderOpenIcon } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ComingSoonBadge, OptionCard } from "@/components/choice";
 import ErrorState from "@/components/ErrorState";
 import { Row, Section } from "@/components/SettingsSection";
+import ConnectPlayitDialog from "@/components/sharing/ConnectPlayitDialog";
 import { errorMessage } from "@/api/errors";
 import {
   useAppInfo,
   useJavaRuntimes,
+  usePlayit,
   useRemoveJavaRuntime,
   useSettings,
   useUpdateSettings,
 } from "@/api/queries";
 import { api, type AppSettings } from "@/api/servers";
 import { formatBytes } from "@/lib/format";
-import { EULA_URL } from "@/lib/links";
+import { EULA_URL, PLAYIT_DASHBOARD_URL } from "@/lib/links";
 import { START_AT_LOGIN_LABEL } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { maxMemoryGb } from "@/pages/create/wizard";
@@ -340,13 +352,76 @@ function JavaSection() {
 }
 
 function PlayitSection() {
+  const { data: playit } = usePlayit();
+  const [connecting, setConnecting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const connected = playit?.connected ?? false;
+  // Only known while the agent runs (e.g. "Please verify your email address").
+  const notices = connected ? (playit?.agent.notices ?? []) : [];
+
+  const disconnect = () => {
+    setBusy(true);
+    api
+      .playitDisconnect()
+      .then(() => toast.success("Disconnected from playit.gg"))
+      .catch((e: unknown) => toast.error(errorMessage(e)))
+      .finally(() => setBusy(false));
+  };
+
   return (
     <Section id="set-playit" title="playit.gg">
       <Row
-        title="Not connected"
-        badge={<ComingSoonBadge />}
-        description="Sharing through playit.gg comes in the next update. You'll connect your account the first time you share a server."
+        title={connected ? "Connected" : "Not connected"}
+        description={
+          connected
+            ? "Each server shared through playit.gg gets its own tunnel and address on your account."
+            : "Connect a free playit.gg account to share servers without touching your router. You can also do this the first time you share a server."
+        }
+        control={
+          connected ? (
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => void openUrl(PLAYIT_DASHBOARD_URL)}>
+                Open playit.gg
+              </Button>
+              <Button
+                variant="destructive-outline"
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+              >
+                Disconnect
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => setConnecting(true)}>
+              Connect
+            </Button>
+          )
+        }
       />
+      {notices.length > 0 && (
+        <ul className="bg-amber-bg text-amber-text flex flex-col gap-1 rounded px-3.5 py-2.5 text-[13px]">
+          {notices.map((n) => (
+            <li key={n}>playit.gg: {n}</li>
+          ))}
+        </ul>
+      )}
+      <ConnectPlayitDialog open={connecting} onOpenChange={setConnecting} />
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect playit.gg?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes your servers' tunnels from your playit.gg account, so their current
+              addresses stop working. If you connect again, each server gets a new address.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={disconnect}>Disconnect</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Row
         title="Keep the tunnel agent running only while servers are"
         description="Stops playit.gg in the background when no server that uses it is running."

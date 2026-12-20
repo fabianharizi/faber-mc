@@ -26,9 +26,41 @@ export type ServerConfig = {
   lastStartedAt: number | null;
   /** How friends connect, picked in the create wizard; null for older servers. */
   sharing: Sharing | null;
+  /** The playit.gg address, remembered while the tunnel is offline. */
+  playitAddress: string | null;
+  /** Its tunnel on the linked playit.gg account. */
+  playitTunnelId: string | null;
 };
 
 export type Sharing = "playit" | "portForward" | "lan";
+
+/** playit.gg: account link, agent and tunnels (see `PlayitView` in playit.rs). */
+export type PlayitView = {
+  /** A playit.gg account is linked. */
+  connected: boolean;
+  agent: {
+    /** "stopped", "starting", "running", "has_invalid_secret", "error", ... */
+    phase: string;
+    accountStatus: string | null;
+    tunnels: { id: string; address: string; port: number | null; disabled: boolean }[];
+    notices: string[];
+    error: string | null;
+  };
+  claim: {
+    phase:
+      | "idle"
+      | "waitingForVisit"
+      | "waitingForApproval"
+      | "finishing"
+      | "done"
+      | "rejected"
+      | "failed";
+    url: string | null;
+    error: string | null;
+  };
+  /** Why a server's tunnel couldn't be set up, by server id. */
+  tunnelErrors: Record<string, string>;
+};
 
 export type InstallInfo = {
   mcVersion: string;
@@ -153,6 +185,15 @@ export const api = {
     invoke<ServerConfig>("create_server", { server, setup }),
   /** server-icon.png as bytes, or null if the server has none. */
   getServerIcon: (id: string) => invoke<number[] | null>("get_server_icon", { id }),
+  setSharing: (id: string, sharing: Sharing) =>
+    invoke<ServerConfig>("set_sharing", { id, sharing }),
+  /** This computer's address on the local network, or null if offline. */
+  lanAddress: () => invoke<string | null>("lan_address"),
+  playitStatus: () => invoke<PlayitView>("playit_status"),
+  /** Opens playit.gg to approve Faber; returns the page's address. */
+  playitConnect: () => invoke<string>("playit_connect"),
+  playitCancelConnect: () => invoke<void>("playit_cancel_connect"),
+  playitDisconnect: () => invoke<void>("playit_disconnect"),
   renameServer: (id: string, name: string) => invoke<ServerConfig>("rename_server", { id, name }),
   deleteServer: (id: string) => invoke<void>("delete_server", { id }),
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),

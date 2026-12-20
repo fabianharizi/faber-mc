@@ -6,7 +6,6 @@
 //! (`server-runtime`, `server-log`, `install-progress`, `playit-update`).
 
 mod commands;
-mod dev;
 mod download;
 mod error;
 mod fabric;
@@ -20,6 +19,7 @@ mod playit;
 mod process_guard;
 mod properties;
 mod settings;
+mod sharing;
 mod store;
 mod system;
 mod tray;
@@ -119,10 +119,13 @@ pub fn run() {
             commands::list_java_runtimes,
             commands::remove_java_runtime,
             commands::update_settings,
-            // Dev page (tunnel experiment)
-            dev::playit_start,
-            dev::playit_stop,
-            dev::playit_status,
+            // Sharing
+            commands::set_sharing,
+            commands::lan_address,
+            commands::playit_status,
+            commands::playit_connect,
+            commands::playit_cancel_connect,
+            commands::playit_disconnect,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

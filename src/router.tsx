@@ -1,7 +1,7 @@
 // Pages and their URLs. A *hash* router (`#/servers/...`) because the
 // installed app loads its pages from local files, where hash URLs always work.
 import { createHashRouter, Link, Navigate, useRouteError } from "react-router";
-import Layout, { PaddedPage } from "@/components/Layout";
+import Layout from "@/components/Layout";
 import ErrorState from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
 import CreateServerPage from "@/pages/create/CreateServerPage";
@@ -12,7 +12,6 @@ import PropertiesTab from "@/pages/server/PropertiesTab";
 import ServerPage from "@/pages/server/ServerPage";
 import ServerListPage from "@/pages/ServerListPage";
 import SettingsPage from "@/pages/SettingsPage";
-import DevPage from "@/pages/dev/DevPage";
 
 /** Shown if a page crashes while rendering, instead of a blank window. */
 function RouteError() {
@@ -92,10 +91,6 @@ export const router = createHashRouter([
             ),
           },
         ],
-      },
-      {
-        element: <PaddedPage />,
-        children: [{ path: "dev", element: <DevPage /> }],
       },
       { path: "*", element: <Navigate to="/servers" replace /> },
     ],

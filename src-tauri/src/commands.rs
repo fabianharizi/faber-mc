@@ -14,7 +14,7 @@ use crate::error::{CommandError, CommandResult, UserError};
 use crate::manager::{Launch, RuntimeInfo, ServerManager};
 use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
-use crate::store::{NewServer, Platform, ServerConfig, ServerStore};
+use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
 use crate::{fabric, install, java, mojang, paper, playit, properties, system};
 
 /// An error the user can fix, shown as is.
@@ -165,9 +165,59 @@ pub async fn delete_server(
     id: String,
 ) -> CommandResult<()> {
     ensure_stopped(&manager, &id, "deleting it").await?;
+    let config = store.get(&id).await?;
     store.delete(&id).await?;
     crate::tray::refresh(&app);
+    // Free its playit.gg tunnel, so it doesn't use up one of the account's
+    // tunnels. Best effort: the server is gone either way.
+    if let Err(e) = playit::remove_tunnel(&app, &config).await {
+        eprintln!("could not remove the tunnel of {id}: {e:#}");
+    }
     Ok(())
+}
+
+// ---- Sharing -------------------------------------------------------------
+
+/// How friends connect to this server. Takes effect right away, even while
+/// it runs (the playit.gg agent starts or stops as needed).
+#[tauri::command]
+pub async fn set_sharing(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    id: String,
+    sharing: Sharing,
+) -> CommandResult<ServerConfig> {
+    let config = store.update(&id, |c| c.sharing = Some(sharing)).await?;
+    playit::reconcile(&app);
+    Ok(config)
+}
+
+/// This computer's address on the local network, like `192.168.1.23`.
+#[tauri::command]
+pub fn lan_address() -> Option<String> {
+    crate::sharing::lan_ip().map(|ip| ip.to_string())
+}
+
+#[tauri::command]
+pub fn playit_status(app: AppHandle) -> playit::PlayitView {
+    playit::current_view(&app)
+}
+
+/// Start linking a playit.gg account. Opens the browser; returns the page's
+/// address in case it didn't open.
+#[tauri::command]
+pub fn playit_connect(app: AppHandle) -> String {
+    playit::claim_start(&app)
+}
+
+#[tauri::command]
+pub fn playit_cancel_connect(app: AppHandle) {
+    playit::claim_cancel(&app);
+}
+
+#[tauri::command]
+pub async fn playit_disconnect(app: AppHandle) -> CommandResult<()> {
+    Ok(playit::disconnect(&app).await?)
 }
 
 /// Memory and custom JVM arguments (`None` or empty = the defaults).

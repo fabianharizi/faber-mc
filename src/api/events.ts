@@ -3,7 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys, type RuntimeMap } from "./queries";
-import { api, type InstallProgress, type LogLine, type RuntimeInfo } from "./servers";
+import {
+  api,
+  type InstallProgress,
+  type LogLine,
+  type PlayitView,
+  type RuntimeInfo,
+} from "./servers";
 
 /**
  * Listen to a Tauri event while the component is mounted. `listen` is async,
@@ -30,6 +36,13 @@ export function useRuntimeEvents() {
     if (info.status === "running") {
       void client.invalidateQueries({ queryKey: keys.properties(info.id) });
     }
+  });
+  useTauriEvent<PlayitView>("playit-update", (view) => {
+    client.setQueryData(keys.playit, view);
+  });
+  // The backend changed a server.json by itself (e.g. saved a tunnel address).
+  useTauriEvent<null>("servers-changed", () => {
+    void client.invalidateQueries({ queryKey: keys.servers });
   });
 }
 

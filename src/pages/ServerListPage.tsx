@@ -5,12 +5,13 @@ import { CheckIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddressLabel } from "@/components/AddressBar";
+import { useShareInfo } from "@/components/sharing/shareInfo";
 import Banner from "@/components/Banner";
 import ErrorState from "@/components/ErrorState";
 import StatusDot from "@/components/StatusDot";
 import { useRuntime, useServers } from "@/api/queries";
 import { platformName, type RuntimeInfo, type ServerConfig } from "@/api/servers";
-import { serverAddress, useCopy } from "@/lib/address";
+import { useCopy } from "@/lib/address";
 import { SERVER_ICONS } from "@/lib/art";
 import { STATUS_LABEL } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,7 @@ function pickHero(servers: ServerConfig[]) {
 function Hero({ server, label }: { server: ServerConfig; label: string }) {
   const runtime = useRuntime(server.id);
   const { copied, copy } = useCopy();
+  const info = useShareInfo(server);
   return (
     <>
       <Banner
@@ -61,11 +63,16 @@ function Hero({ server, label }: { server: ServerConfig; label: string }) {
         </div>
       </Banner>
       <div className="bg-bar border-border-bar flex flex-wrap items-center justify-between gap-5 border-b px-10 py-4.5">
-        <AddressLabel server={server} />
+        <AddressLabel info={info} />
         <Button variant="green" size="play" asChild>
           <Link to={`/servers/${server.id}`}>Open server</Link>
         </Button>
-        <Button variant="outline" size="xl" onClick={() => copy(serverAddress(server))}>
+        <Button
+          variant="outline"
+          size="xl"
+          disabled={!info.address}
+          onClick={() => info.address && copy(info.address)}
+        >
           {copied && <CheckIcon />}
           {copied ? "Copied" : "Copy address"}
         </Button>

@@ -195,6 +195,8 @@ impl Instance {
 fn emit_runtime(app: &AppHandle, info: RuntimeInfo) {
     let _ = app.emit("server-runtime", info);
     crate::tray::refresh(app);
+    // Start or stop the playit.gg agent with the servers that use it.
+    crate::playit::reconcile(app);
 }
 
 fn emit_log(app: &AppHandle, id: &str, line: &str) {

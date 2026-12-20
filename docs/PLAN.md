@@ -135,11 +135,23 @@ Goal: answer the risky questions before building UI on top of them.
 - `gamemode` in server.properties only applies to new players. The editor explains this, adds `force-gamemode`, and offers to switch online players right away.
 - On 1.21.9+ PvP is a game rule, not a property, so the PvP field only shows when the file has it.
 
+### Between Step 3 and Step 4: redesign and polish ✅
+
+- The whole UI was rebuilt from the Claude Design files (dark only): app shell, server list, server page with tabs, console, a custom window bar, and styled scrollbars.
+- **Create wizard** in four steps: basics (name, version, icon, banner, software), gameplay (game mode, difficulty, memory, world type, seed), players (owner made operator on first start, whitelist, cracked players) and sharing (the method is saved in `server.json` as `sharing`; nothing is set up yet).
+- **Properties tab:** grouped Simple view with each real key shown, an All keys view, a restart banner, and the memory/Java and version settings at the bottom.
+- **App settings:** close behavior, default memory for new servers, downloaded Java runtimes (remove unused ones). Settings that need later steps are shown disabled.
+- **Name:** the app is **Faber** (ID `com.fabermc.faber`, repo `faber-mc`), with its own logo, and a white tray icon on dark taskbars.
+- **Tray menu:** each server with Start/Stop and Open, Stop all, servers folder, Settings, Quit.
+- The window behaves like an app: no browser right-click menu, no text selection outside fields, the address and the console, and no browser shortcuts (reload, print, find...).
+
 ---
 
 ## Step 4: Sharing (playit.gg tunnel, port forwarding, LAN)
 
 See "Sharing" in ARCHITECTURE.md for the comparison table the UI is based on.
+
+Already in place: the create wizard asks for the method and saves it in `server.json` (`sharing`: `playit`, `portForward` or `lan`), and the bottom bar of the server page has the address slot ("Not shared yet").
 
 ### 4.1 Method picker
 
@@ -186,17 +198,33 @@ See "Sharing" in ARCHITECTURE.md for the comparison table the UI is based on.
 
 ---
 
-## Step 5: Bedrock crossplay
+## Step 5: Players, logs and backups
 
-- A "Allow Bedrock players" toggle, available on Paper and Fabric.
-- **Paper:** install Geyser and Floodgate (the spigot builds) from `download.geysermc.org`, verified with SHA-256.
-- **Fabric:** install the Geyser and Floodgate Fabric builds plus the Fabric API mod from Modrinth.
-- Set Geyser's config: Bedrock port (auto-assigned) and `auth-type: floodgate`.
-- Share the Bedrock port with the server's chosen method: a UDP tunnel with playit, or a UDP port mapping with port forwarding. Show both addresses: Java (address) and Bedrock (address + port).
-- In the UI, explain the limitations: version support, content mods, and consoles.
-- Keep Geyser and Floodgate updated when the server version changes.
+These turn "a server that runs" into "a server you can look after" without the console.
 
-**Done when:** a Bedrock client (phone or Windows) and a Java client can play together, using both playit and port forwarding.
+### 5.1 Players tab
+
+- Online players from the log parser, plus the whitelist, operators and bans from the server's JSON files.
+- Add by username, with a Mojang name lookup (and the offline UUID when `online-mode=false`).
+- Row actions: kick, ban, make or remove operator, remove from the whitelist.
+- While the server runs, use console commands (`whitelist add`, `op`, `kick`, `ban`) so changes apply right away; otherwise edit the files.
+
+### 5.2 Logs tab
+
+- Past sessions from `logs/` and `crash-reports/`, with a viewer that has filters and search.
+- A plain-language summary for the crash causes the log parser detects: port in use, out of memory, wrong Java version, a broken mod or plugin.
+
+### 5.3 Backups
+
+- Manual backup (a zip of the world folders and the server's settings files), list, delete and restore.
+- An automatic backup before every Minecraft version change (the "Back up before updating a server" setting).
+- Scheduled backups and retention limits can come after v1.
+
+### 5.4 Keeping servers up
+
+- Optional automatic restart after a crash, with a limit so a server that crashes on start doesn't loop forever.
+
+**Done when:** an owner can manage who joins, find out why a server crashed, and restore yesterday's world, all without the console or the file manager.
 
 ---
 
@@ -216,6 +244,10 @@ See "Sharing" in ARCHITECTURE.md for the comparison table the UI is based on.
   - A GitHub Releases page.
   - winget and Scoop manifests.
   - Later, Flathub.
+- **App polish:**
+  - Start at login ("Start with Windows" / "Open at login" / "Start on login"), with Tauri's autostart plugin.
+  - Hide the Worlds and Content tabs until they're built.
+  - A pass over the first run: empty states, the EULA, and what happens with no internet or a failed Java download.
 - **App basics:** crash and error logs in the data directory, an "Export logs" button, and an About page with licenses (Mojang EULA notice, playit BSD-2 license, third-party notices).
 - **Docs:** a README with screenshots and a troubleshooting page.
 
@@ -225,11 +257,25 @@ See "Sharing" in ARCHITECTURE.md for the comparison table the UI is based on.
 
 ## Step 7: After v1 (in rough priority order)
 
-1. Backups: manual plus scheduled, with retention limits and restore.
+### 7.1 Bedrock crossplay
+
+- A "Allow Bedrock players" toggle, available on Paper and Fabric.
+- **Paper:** install Geyser and Floodgate (the spigot builds) from `download.geysermc.org`, verified with SHA-256.
+- **Fabric:** install the Geyser and Floodgate Fabric builds plus the Fabric API mod from Modrinth.
+- Set Geyser's config: Bedrock port (auto-assigned) and `auth-type: floodgate`.
+- Share the Bedrock port with the server's chosen method: a UDP tunnel with playit, or a UDP port mapping with port forwarding. Show both addresses: Java (address) and Bedrock (address + port).
+- In the UI, explain the limitations: version support, content mods, and consoles.
+- Keep Geyser and Floodgate updated when the server version changes.
+
+**Done when:** a Bedrock client (phone or Windows) and a Java client can play together, using both playit and port forwarding.
+
+### 7.2 Everything else
+
+1. Scheduled backups with retention limits.
 2. Modrinth browser: search and install plugins and mods matched to the server's platform and version, with update checks.
 3. Forge / NeoForge providers using their installers in headless mode.
 4. Resource stats: CPU and RAM per server, plus TPS from the logs.
-5. Scheduled restarts and automatic restart on crash.
+5. Scheduled restarts.
 6. Import an existing server folder.
 7. A custom frp relay provider.
 8. Velocity proxy networks.
