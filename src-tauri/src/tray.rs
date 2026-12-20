@@ -6,7 +6,9 @@
 //! time something changes (a server starts or stops, is created or renamed).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU8, Ordering};
 
+use tauri::image::Image;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Emitter, Manager, Runtime};
@@ -18,6 +20,45 @@ use crate::settings::SettingsStore;
 use crate::store::{ServerConfig, ServerStore};
 
 const TRAY_ID: &str = "main";
+
+/// A white "F" on transparent, for dark taskbars and the macOS menu bar.
+const WHITE_ICON: &[u8] = include_bytes!("../icons/tray.png");
+/// The full-color logo, for light Windows taskbars where white would vanish.
+const COLOR_ICON: &[u8] = include_bytes!("../icons/32x32.png");
+
+/// Which icon the tray shows now: 0 = not set yet, 1 = white, 2 = color.
+static SHOWN_ICON: AtomicU8 = AtomicU8::new(0);
+
+/// The icon that contrasts with the taskbar: (id for `SHOWN_ICON`, PNG bytes).
+fn wanted_icon() -> (u8, &'static [u8]) {
+    #[cfg(windows)]
+    if crate::system::taskbar_is_light() {
+        return (2, COLOR_ICON);
+    }
+    (1, WHITE_ICON)
+}
+
+/// Switch the tray icon if the taskbar's light/dark setting changed. Windows
+/// has no event for that, so this runs on theme changes and on hover.
+pub fn update_icon(app: &AppHandle) {
+    let (id, bytes) = wanted_icon();
+    if SHOWN_ICON.load(Ordering::Relaxed) == id {
+        return;
+    }
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    // A template icon on macOS: the system recolors it for light and dark
+    // menu bars. Elsewhere it's a normal icon.
+    match Image::from_bytes(bytes) {
+        Ok(icon) => {
+            if tray.set_icon_templated(Some(icon)).is_ok() {
+                SHOWN_ICON.store(id, Ordering::Relaxed);
+            }
+        }
+        Err(e) => eprintln!("tray: could not load the icon: {e}"),
+    }
+}
 
 /// Bring the main window back from the tray (or from behind other windows).
 pub fn show_window(app: &AppHandle) {
@@ -65,20 +106,19 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| on_menu_click(app, event.id.as_ref()))
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } = event
-            {
-                show_window(tray.app_handle());
-            }
+            } => show_window(tray.app_handle()),
+            TrayIconEvent::Enter { .. } => update_icon(tray.app_handle()),
+            _ => {}
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    let (id, bytes) = wanted_icon();
+    tray = tray.icon_templated(Image::from_bytes(bytes)?);
     tray.build(app)?;
+    SHOWN_ICON.store(id, Ordering::Relaxed);
     refresh(app.handle());
     Ok(())
 }

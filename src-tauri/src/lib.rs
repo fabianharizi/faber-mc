@@ -70,6 +70,9 @@ pub fn run() {
         // quits. Quitting while servers run asks first: the UI shows the
         // "stop servers and quit?" dialog, which calls `quit_app`.
         .on_window_event(|window, event| {
+            if let WindowEvent::ThemeChanged(_) = event {
+                tray::update_icon(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let quitting = app.state::<commands::Quitting>().0.load(Ordering::SeqCst);

@@ -39,3 +39,34 @@ mod imp {
         None
     }
 }
+
+/// Whether the Windows taskbar is light (Settings → Personalization → Colors,
+/// "Choose your default Windows mode"). The tray icon needs to contrast with it.
+#[cfg(windows)]
+pub fn taskbar_is_light() -> bool {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+
+    // Windows APIs take UTF-16 strings ending in a 0.
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let value = wide("SystemUsesLightTheme");
+    let mut data: u32 = 0;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: the strings are 0-terminated and live through the call, and
+    // `data`/`size` describe a valid 4-byte buffer.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut data as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    // Missing value (older Windows 10): the taskbar was dark.
+    status == 0 && data == 1
+}
