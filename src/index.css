@@ -111,6 +111,14 @@
   }
   body {
     @apply bg-app text-foreground text-sm;
+    /* An app, not a page: text isn't selectable (and shows the normal
+       arrow) unless it's a field or marked with the select-text class. */
+    @apply cursor-default select-none;
+  }
+  input,
+  textarea,
+  [contenteditable="true"] {
+    @apply select-text;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {

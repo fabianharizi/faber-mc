@@ -12,7 +12,9 @@ export function AddressLabel({ server }: { server: ServerConfig }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="text-muted-foreground text-xs">Join from this computer</span>
-      <span className="truncate font-mono text-[15px]">{serverAddress(server)}</span>
+      <span className="cursor-text truncate font-mono text-[15px] select-text">
+        {serverAddress(server)}
+      </span>
     </div>
   );
 }

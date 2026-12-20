@@ -119,7 +119,7 @@ export default function ConsoleTab() {
         ref={outputRef}
         role="log"
         aria-live="polite"
-        className="flex flex-1 flex-col gap-0.75 overflow-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.55]"
+        className="flex flex-1 cursor-text flex-col gap-0.75 overflow-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.55] select-text"
       >
         {lines.length === 0 ? (
           <p className="text-faint m-auto font-sans text-sm">

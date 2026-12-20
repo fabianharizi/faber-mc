@@ -10,6 +10,33 @@ import "./index.css";
 // Dark-only: shadcn components style themselves with `dark:` variants.
 document.documentElement.classList.add("dark");
 
+// No browser right-click menu (Back, Reload, Inspect...): it makes the app
+// feel like a web page. Text fields keep theirs for cut, copy and paste.
+// Developers can still open the dev tools with F12 in `pnpm tauri dev`.
+document.addEventListener("contextmenu", (e) => {
+  const target = e.target as HTMLElement | null;
+  const editable = target?.closest("input, textarea, [contenteditable='true']");
+  if (!editable) e.preventDefault();
+});
+
+// Browser shortcuts that make no sense in an app: reload (it would also
+// reset the page), print, find, save page, view source, downloads,
+// history. F12 and Ctrl+Shift+I stay in dev builds for the dev tools.
+const BLOCKED_KEYS = new Set(["r", "p", "f", "g", "s", "u", "j", "h"]);
+document.addEventListener("keydown", (e) => {
+  const key = e.key.toLowerCase();
+  const ctrl = e.ctrlKey || e.metaKey;
+  const devTools = key === "f12" || (ctrl && e.shiftKey && key === "i");
+  if (
+    key === "f5" ||
+    key === "f3" ||
+    (ctrl && !e.altKey && BLOCKED_KEYS.has(key)) ||
+    (devTools && !import.meta.env.DEV)
+  ) {
+    e.preventDefault();
+  }
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
