@@ -6,6 +6,7 @@ import {
   stoppedRuntime,
   type AppSettings,
   type NewServer,
+  type ServerSetup,
   type Platform,
   type Property,
   type RuntimeInfo,
@@ -19,6 +20,7 @@ export const keys = {
   properties: (id: string) => ["properties", id] as const,
   appInfo: ["appInfo"] as const,
   settings: ["settings"] as const,
+  javaRuntimes: ["javaRuntimes"] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
   runtimes: ["runtimes"] as const,
 };
@@ -53,6 +55,22 @@ export function useServer(id: string, enabled = true) {
   });
 }
 
+/** A server's uploaded icon as a data URL (only for `icon: "custom"`). */
+export function useServerIcon(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["serverIcon", id],
+    queryFn: async () => {
+      const bytes = await api.getServerIcon(id);
+      if (!bytes) return null;
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return `data:image/png;base64,${btoa(binary)}`;
+    },
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
 export function useVersions(platform: Platform, includeSnapshots = false) {
   return useQuery({
     queryKey: keys.versions(platform, includeSnapshots),
@@ -69,7 +87,8 @@ export function useAppInfo() {
 export function useCreateServer() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (server: NewServer) => api.createServer(server),
+    mutationFn: ({ server, setup }: { server: NewServer; setup?: ServerSetup }) =>
+      api.createServer(server, setup),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.servers }),
   });
 }
@@ -153,6 +172,18 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: (settings: AppSettings) => api.updateSettings(settings),
     onSuccess: (settings) => client.setQueryData(keys.settings, settings),
+  });
+}
+
+export function useJavaRuntimes() {
+  return useQuery({ queryKey: keys.javaRuntimes, queryFn: api.listJavaRuntimes });
+}
+
+export function useRemoveJavaRuntime() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (major: number) => api.removeJavaRuntime(major),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.javaRuntimes }),
   });
 }
 

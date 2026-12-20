@@ -4,7 +4,7 @@ import { createHashRouter, Link, Navigate, useRouteError } from "react-router";
 import Layout, { PaddedPage } from "@/components/Layout";
 import ErrorState from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
-import CreateServerPage from "@/pages/CreateServerPage";
+import CreateServerPage from "@/pages/create/CreateServerPage";
 import ComingSoonTab from "@/pages/server/ComingSoonTab";
 import ConsoleTab from "@/pages/server/ConsoleTab";
 import OverviewTab from "@/pages/server/OverviewTab";
@@ -34,6 +34,8 @@ export const router = createHashRouter([
     children: [
       { index: true, element: <Navigate to="/servers" replace /> },
       { path: "servers", element: <ServerListPage /> },
+      { path: "servers/new", element: <CreateServerPage /> },
+      { path: "settings", element: <SettingsPage /> },
       {
         path: "servers/:id",
         element: <ServerPage />,
@@ -93,11 +95,7 @@ export const router = createHashRouter([
       },
       {
         element: <PaddedPage />,
-        children: [
-          { path: "servers/new", element: <CreateServerPage /> },
-          { path: "settings", element: <SettingsPage /> },
-          { path: "dev", element: <DevPage /> },
-        ],
+        children: [{ path: "dev", element: <DevPage /> }],
       },
       { path: "*", element: <Navigate to="/servers" replace /> },
     ],

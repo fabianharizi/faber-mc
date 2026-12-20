@@ -24,7 +24,7 @@ use tokio::sync::{Mutex, oneshot};
 use crate::error::UserError;
 use crate::log_parser::{self, LogEvent};
 use crate::process_guard;
-use crate::store::now_millis;
+use crate::store::{ServerStore, now_millis};
 
 /// How long `stop` waits for the server to save and exit before killing it.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -108,6 +108,8 @@ struct Instance {
     kill: Option<oneshot::Sender<()>>,
     /// The user asked to stop, so a non-zero exit code isn't a crash.
     stop_requested: bool,
+    /// Sent to the console when the server is ready (see `Launch`).
+    ready_commands: Vec<String>,
     /// Counts starts, so a delayed "kill if still running" from an earlier
     /// run can't hit a newer run of the same server.
     run: u64,
@@ -125,6 +127,7 @@ impl Default for Instance {
             stdin: None,
             kill: None,
             stop_requested: false,
+            ready_commands: Vec::new(),
             run: 0,
         }
     }
@@ -157,6 +160,28 @@ impl Instance {
             text: text.into(),
             at: now_millis(),
         });
+    }
+
+    /// Send the commands queued for "ready" to the console. Returns the
+    /// echo lines ("> op Steve") for the ones that were sent.
+    async fn run_ready_commands(&mut self) -> Vec<String> {
+        let commands = std::mem::take(&mut self.ready_commands);
+        let mut echoes = Vec::new();
+        let Some(stdin) = self.stdin.as_mut() else {
+            return echoes;
+        };
+        for command in commands {
+            let sent = stdin
+                .write_all(format!("{command}\n").as_bytes())
+                .await
+                .is_ok()
+                && stdin.flush().await.is_ok();
+            if !sent {
+                break;
+            }
+            echoes.push(format!("> {command}"));
+        }
+        echoes
     }
 
     fn push_log(&mut self, line: String) {
@@ -207,6 +232,8 @@ pub struct Launch {
     /// Heap reserved at start (`-Xms`).
     pub initial_memory_mb: u32,
     pub jvm_args: Vec<String>,
+    /// Console commands to send once the server is ready.
+    pub ready_commands: Vec<String>,
 }
 
 /// Registered with Tauri as managed state; one for the whole app.
@@ -321,6 +348,7 @@ impl ServerManager {
         server.stdin = child.stdin.take();
         server.kill = Some(kill_tx);
         server.stop_requested = false;
+        server.ready_commands = launch.ready_commands.clone();
         server.run += 1;
         server.log.clear();
         let info = server.info(id);
@@ -384,10 +412,12 @@ impl ServerManager {
         let Some(server) = servers.get_mut(id) else {
             return;
         };
+        let mut ran_ready_commands = Vec::new();
         let changed = match log_parser::parse(&line) {
             Some(LogEvent::Ready) if server.status == Status::Starting => {
                 server.status = Status::Running;
                 server.record("Server started");
+                ran_ready_commands = server.run_ready_commands().await;
                 true
             }
             Some(LogEvent::Joined(name)) => {
@@ -411,10 +441,23 @@ impl ServerManager {
         };
         let info = changed.then(|| server.info(id));
         server.push_log(line.clone());
+        for echo in &ran_ready_commands {
+            server.push_log(echo.clone());
+        }
         drop(servers);
         emit_log(app, id, &line);
+        for echo in &ran_ready_commands {
+            emit_log(app, id, echo);
+        }
         if let Some(info) = info {
             emit_runtime(app, info);
+        }
+        if !ran_ready_commands.is_empty() {
+            // They only need to run once: forget them.
+            let store = app.state::<ServerStore>();
+            if let Err(e) = store.update(id, |c| c.first_start_commands.clear()).await {
+                eprintln!("could not clear the first-start commands of {id}: {e:#}");
+            }
         }
     }
 

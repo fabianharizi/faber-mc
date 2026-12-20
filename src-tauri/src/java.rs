@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::download::{self, Checksum, http};
 
@@ -131,6 +131,89 @@ fn extract(archive: &Path, dest: &Path) -> Result<()> {
         bail!("unknown archive format: {name}");
     }
     Ok(())
+}
+
+/// A runtime in the runtimes folder.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledRuntime {
+    pub major: u32,
+    /// Full version from the folder name, like "21.0.5+11".
+    pub version: Option<String>,
+    pub size_bytes: u64,
+}
+
+/// The installed runtimes, newest first. Half-extracted ones are skipped.
+pub async fn installed_runtimes(runtimes_dir: &Path) -> Result<Vec<InstalledRuntime>> {
+    let dir = runtimes_dir.to_path_buf();
+    // Adding up file sizes walks thousands of files: blocking work.
+    tauri::async_runtime::spawn_blocking(move || list_runtimes(&dir)).await?
+}
+
+fn list_runtimes(runtimes_dir: &Path) -> Result<Vec<InstalledRuntime>> {
+    let entries = match std::fs::read_dir(runtimes_dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e).context("could not read the Java folder"),
+    };
+    let mut runtimes = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        let major = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix("java-"))
+            .and_then(|version| version.parse().ok());
+        let Some(major) = major else { continue };
+        if !path.join(INSTALLED_MARKER).exists() {
+            continue;
+        }
+        runtimes.push(InstalledRuntime {
+            major,
+            version: full_version(&path),
+            size_bytes: dir_size(&path),
+        });
+    }
+    runtimes.sort_by_key(|r| std::cmp::Reverse(r.major));
+    Ok(runtimes)
+}
+
+/// "jdk-21.0.5+11-jre" → "21.0.5+11" ("jdk8u432-b06-jre" → "8u432-b06").
+fn full_version(install_dir: &Path) -> Option<String> {
+    std::fs::read_dir(install_dir)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().is_dir())
+        .find_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let version = name.strip_prefix("jdk")?.trim_start_matches('-');
+            Some(version.trim_end_matches("-jre").to_string())
+        })
+}
+
+/// Total size of the files in a folder. Links are not followed.
+fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| match entry.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&entry.path()),
+            Ok(t) if t.is_file() => entry.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Delete a downloaded runtime. It's downloaded again if a server needs it.
+pub async fn remove_runtime(runtimes_dir: &Path, major: u32) -> Result<()> {
+    let dir = runtimes_dir.join(format!("java-{major}"));
+    match tokio::fs::remove_dir_all(&dir).await {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("could not delete {}", dir.display())),
+    }
 }
 
 /// The archive contains one top-level folder (e.g. `jdk-21.0.5+11-jre`).

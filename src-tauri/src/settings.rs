@@ -18,6 +18,8 @@ pub struct AppSettings {
     pub close_to_tray: bool,
     /// The "still running in the tray" notification was shown once already.
     pub tray_notice_shown: bool,
+    /// What the create wizard starts its memory slider at.
+    pub default_memory_mb: u32,
 }
 
 impl Default for AppSettings {
@@ -25,6 +27,7 @@ impl Default for AppSettings {
         AppSettings {
             close_to_tray: true,
             tray_notice_shown: false,
+            default_memory_mb: 4096,
         }
     }
 }

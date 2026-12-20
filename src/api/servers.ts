@@ -24,7 +24,11 @@ export type ServerConfig = {
   icon: string;
   /** When it was last started (ms since 1970); null if never. */
   lastStartedAt: number | null;
+  /** How friends connect, picked in the create wizard; null for older servers. */
+  sharing: Sharing | null;
 };
+
+export type Sharing = "playit" | "portForward" | "lan";
 
 export type InstallInfo = {
   mcVersion: string;
@@ -99,7 +103,18 @@ export type NewServer = {
   mcVersion: string;
   memoryMb: number;
   banner?: string;
+  /** A preset name, or "custom" for an uploaded picture (sent as `setup.iconPng`). */
   icon?: string;
+  sharing?: Sharing;
+};
+
+/** What the create wizard sets up besides server.json (see `ServerSetup` in commands.rs). */
+export type ServerSetup = {
+  properties: Property[];
+  /** Made an operator (and whitelisted, if the whitelist is on) on the first start. */
+  owner?: string;
+  /** A 64×64 PNG, saved as server-icon.png. Bytes as a plain array. */
+  iconPng?: number[];
 };
 
 export type McVersion = { id: string; kind: string };
@@ -117,12 +132,27 @@ export type AppSettings = {
   closeToTray: boolean;
   /** Managed by the backend: the "still running in the tray" notice was shown. */
   trayNoticeShown: boolean;
+  /** Where the create wizard's memory slider starts. */
+  defaultMemoryMb: number;
+};
+
+/** A downloaded Java runtime (see `JavaRuntimeView` in commands.rs). */
+export type JavaRuntime = {
+  major: number;
+  /** Full version, like "21.0.5+11". */
+  version: string | null;
+  sizeBytes: number;
+  /** Names of the servers installed with it. */
+  usedBy: string[];
 };
 
 export const api = {
   listServers: () => invoke<ServerConfig[]>("list_servers"),
   getServer: (id: string) => invoke<ServerConfig>("get_server", { id }),
-  createServer: (server: NewServer) => invoke<ServerConfig>("create_server", { server }),
+  createServer: (server: NewServer, setup?: ServerSetup) =>
+    invoke<ServerConfig>("create_server", { server, setup }),
+  /** server-icon.png as bytes, or null if the server has none. */
+  getServerIcon: (id: string) => invoke<number[] | null>("get_server_icon", { id }),
   renameServer: (id: string, name: string) => invoke<ServerConfig>("rename_server", { id, name }),
   deleteServer: (id: string) => invoke<void>("delete_server", { id }),
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),
@@ -148,30 +178,40 @@ export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   getSettings: () => invoke<AppSettings>("get_settings"),
   updateSettings: (settings: AppSettings) => invoke<AppSettings>("update_settings", { settings }),
-  openDataFolder: () => invoke<void>("open_data_folder"),
+  /** The app's data folder, or with `servers` its servers subfolder. */
+  openDataFolder: (servers = false) => invoke<void>("open_data_folder", { servers }),
+  listJavaRuntimes: () => invoke<JavaRuntime[]>("list_java_runtimes"),
+  removeJavaRuntime: (major: number) => invoke<void>("remove_java_runtime", { major }),
 };
 
-export const PLATFORMS: { id: Platform; name: string; description: string; available: boolean }[] =
-  [
-    {
-      id: "vanilla",
-      name: "Vanilla",
-      description: "The official server from Mojang. No plugins or mods.",
-      available: true,
-    },
-    {
-      id: "paper",
-      name: "Paper",
-      description: "Faster server with support for Bukkit/Spigot plugins.",
-      available: true,
-    },
-    {
-      id: "fabric",
-      name: "Fabric",
-      description: "Lightweight mod loader for Fabric mods.",
-      available: true,
-    },
-  ];
+export const PLATFORMS: {
+  id: Platform;
+  name: string;
+  description: string;
+  /** What it can add, in one short line. */
+  extras: string;
+  recommended?: boolean;
+}[] = [
+  {
+    id: "vanilla",
+    name: "Vanilla",
+    description: "The game exactly as Mojang ships it.",
+    extras: "No plugins or mods",
+  },
+  {
+    id: "paper",
+    name: "Paper",
+    description: "Runs faster and fixes lag. Supports plugins.",
+    extras: "Plugins like EssentialsX, Geyser",
+    recommended: true,
+  },
+  {
+    id: "fabric",
+    name: "Fabric",
+    description: "Lightweight loader for mods and modpacks.",
+    extras: "Mods like Sodium, Lithium",
+  },
+];
 
 export function platformName(platform: Platform) {
   return PLATFORMS.find((p) => p.id === platform)?.name ?? platform;

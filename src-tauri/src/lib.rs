@@ -88,6 +88,7 @@ pub fn run() {
             commands::list_servers,
             commands::get_server,
             commands::create_server,
+            commands::get_server_icon,
             commands::rename_server,
             commands::delete_server,
             commands::open_server_folder,
@@ -112,6 +113,8 @@ pub fn run() {
             commands::open_data_folder,
             commands::quit_app,
             commands::get_settings,
+            commands::list_java_runtimes,
+            commands::remove_java_runtime,
             commands::update_settings,
             // Dev page (tunnel experiment)
             dev::playit_start,

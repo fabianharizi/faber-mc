@@ -63,11 +63,10 @@ import {
   type ServerConfig,
   type ServerStatus,
 } from "@/api/servers";
-import { serverIconUrl } from "@/lib/art";
+import ServerIcon from "@/components/ServerIcon";
+import { EULA_URL } from "@/lib/links";
 import { formatDuration } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
-
-const EULA_URL = "https://aka.ms/MinecraftEULA";
 
 function formatMb(bytes: number) {
   return (bytes / 1024 / 1024).toFixed(1);
@@ -401,12 +400,7 @@ export default function ServerHeader({
 
   return (
     <div className="flex flex-wrap items-end gap-4">
-      <img
-        src={serverIconUrl(server.icon)}
-        alt=""
-        draggable={false}
-        className="pixelated size-15 shrink-0 border-3 border-white"
-      />
+      <ServerIcon server={server} className="size-15 shrink-0 border-3 border-white" />
       <div className="flex min-w-65 flex-1 flex-col gap-1">
         <h1 className="truncate text-[30px] leading-tight font-extrabold [text-shadow:0_2px_12px_rgba(0,0,0,0.5)]">
           {server.name}

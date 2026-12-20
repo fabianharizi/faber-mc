@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -15,7 +15,7 @@ use crate::manager::{Launch, RuntimeInfo, ServerManager};
 use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore};
-use crate::{fabric, install, mojang, paper, playit, properties, system};
+use crate::{fabric, install, java, mojang, paper, playit, properties, system};
 
 /// An error the user can fix, shown as is.
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -40,12 +40,107 @@ pub async fn get_server(store: State<'_, ServerStore>, id: String) -> CommandRes
     Ok(store.get(&id).await?)
 }
 
+/// What the create wizard sets up besides `server.json`.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerSetup {
+    /// Written to `server.properties` before the first start.
+    #[serde(default)]
+    properties: Vec<Property>,
+    /// The player's Minecraft name: made an operator (and whitelisted, if the
+    /// whitelist is on) once the server is up for the first time.
+    #[serde(default)]
+    owner: Option<String>,
+    /// A 64×64 PNG, saved as `server-icon.png` (Minecraft's server list).
+    #[serde(default)]
+    icon_png: Option<Vec<u8>>,
+}
+
+const ICON_FILE: &str = "server-icon.png";
+
 #[tauri::command]
 pub async fn create_server(
     store: State<'_, ServerStore>,
     server: NewServer,
+    setup: Option<ServerSetup>,
 ) -> CommandResult<ServerConfig> {
-    Ok(store.create(server).await?)
+    let setup = setup.unwrap_or_default();
+    // Check everything before anything is written.
+    validate_properties(&setup.properties)?;
+    let owner = match setup.owner.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(name) if is_player_name(name) => Some(name.to_string()),
+        Some(name) => {
+            return Err(invalid(format!(
+                "“{name}” isn't a Minecraft username: 3 to 16 letters, numbers or _"
+            )));
+        }
+    };
+    if let Some(png) = &setup.icon_png {
+        validate_icon(png)?;
+    }
+
+    let config = store.create(server).await?;
+    let dir = store.server_dir(&config.id)?;
+    if !setup.properties.is_empty() {
+        properties::set_many(&dir.join("server.properties"), &setup.properties).await?;
+    }
+    if let Some(png) = &setup.icon_png {
+        tokio::fs::write(dir.join(ICON_FILE), png)
+            .await
+            .map_err(anyhow::Error::from)?;
+    }
+    let Some(owner) = owner else {
+        return Ok(config);
+    };
+    let whitelist = setup
+        .properties
+        .iter()
+        .any(|p| p.key == "white-list" && p.value == "true");
+    let mut commands = vec![format!("op {owner}")];
+    if whitelist {
+        commands.push(format!("whitelist add {owner}"));
+    }
+    Ok(store
+        .update(&config.id, |c| c.first_start_commands = commands)
+        .await?)
+}
+
+/// Minecraft (Java) usernames: 3–16 of `A-Z a-z 0-9 _`.
+fn is_player_name(name: &str) -> bool {
+    (3..=16).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Minecraft only shows a `server-icon.png` that is a 64×64 PNG.
+fn validate_icon(png: &[u8]) -> CommandResult<()> {
+    const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+    // The first chunk (IHDR) holds width and height as big-endian u32s.
+    let size = |at: usize| {
+        png.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let ok = png.len() <= 512 * 1024
+        && png.starts_with(SIGNATURE)
+        && size(16) == Some(64)
+        && size(20) == Some(64);
+    if !ok {
+        return Err(invalid("the server icon must be a 64×64 PNG"));
+    }
+    Ok(())
+}
+
+/// The server's own picture (`server-icon.png`), if it has one.
+#[tauri::command]
+pub async fn get_server_icon(
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<Option<Vec<u8>>> {
+    let path = store.server_dir(&id)?.join(ICON_FILE);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(anyhow::Error::from(e).into()),
+    }
 }
 
 #[tauri::command]
@@ -133,7 +228,15 @@ pub async fn set_properties(
     id: String,
     changes: Vec<Property>,
 ) -> CommandResult<()> {
-    for p in &changes {
+    validate_properties(&changes)?;
+    let path = store.server_dir(&id)?.join("server.properties");
+    properties::set_many(&path, &changes).await?;
+    Ok(())
+}
+
+/// Setting names and values the UI may write.
+fn validate_properties(changes: &[Property]) -> CommandResult<()> {
+    for p in changes {
         let valid_key = !p.key.is_empty()
             && p.key.len() <= 100
             && p.key
@@ -149,8 +252,6 @@ pub async fn set_properties(
             return Err(invalid(format!("the value for {} isn't valid", p.key)));
         }
     }
-    let path = store.server_dir(&id)?.join("server.properties");
-    properties::set_many(&path, &changes).await?;
     Ok(())
 }
 
@@ -298,6 +399,7 @@ async fn start(
         memory_mb,
         initial_memory_mb,
         jvm_args,
+        ready_commands: config.first_start_commands.clone(),
     };
     manager.start(app, &id, &launch).await?;
     store
@@ -410,13 +512,70 @@ pub fn app_info(app: AppHandle) -> CommandResult<AppInfo> {
     })
 }
 
+/// Open the app's data folder, or its `servers` subfolder.
 #[tauri::command]
-pub fn open_data_folder(app: AppHandle) -> CommandResult<()> {
-    let dir = app.path().app_data_dir().map_err(anyhow::Error::from)?;
+pub fn open_data_folder(app: AppHandle, servers: Option<bool>) -> CommandResult<()> {
+    let mut dir = app.path().app_data_dir().map_err(anyhow::Error::from)?;
+    if servers.unwrap_or(false) {
+        dir.push("servers");
+    }
     std::fs::create_dir_all(&dir).map_err(anyhow::Error::from)?;
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(anyhow::Error::from)?;
+    Ok(())
+}
+
+// ---- Java runtimes -----------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JavaRuntimeView {
+    #[serde(flatten)]
+    runtime: java::InstalledRuntime,
+    /// Names of the servers installed with it.
+    used_by: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn list_java_runtimes(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+) -> CommandResult<Vec<JavaRuntimeView>> {
+    let runtimes = java::installed_runtimes(&install::paths(&app)?.runtimes).await?;
+    let servers = store.list().await?;
+    Ok(runtimes
+        .into_iter()
+        .map(|runtime| JavaRuntimeView {
+            used_by: servers
+                .iter()
+                .filter(|s| {
+                    s.install
+                        .as_ref()
+                        .is_some_and(|i| i.java_major == runtime.major)
+                })
+                .map(|s| s.name.clone())
+                .collect(),
+            runtime,
+        })
+        .collect())
+}
+
+/// Delete a runtime no server uses.
+#[tauri::command]
+pub async fn remove_java_runtime(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    major: u32,
+) -> CommandResult<()> {
+    let servers = store.list().await?;
+    if let Some(user) = servers
+        .iter()
+        .find(|s| s.install.as_ref().is_some_and(|i| i.java_major == major))
+    {
+        return Err(invalid(format!("Java {major} is used by “{}”", user.name)));
+    }
+    java::remove_runtime(&install::paths(&app)?.runtimes, major).await?;
     Ok(())
 }
 
@@ -432,9 +591,42 @@ pub async fn update_settings(
     store: State<'_, SettingsStore>,
     settings: AppSettings,
 ) -> CommandResult<AppSettings> {
+    if !(512..=1024 * 1024).contains(&settings.default_memory_mb) {
+        return Err(invalid(
+            "the default memory must be between 512 MB and 1 TB",
+        ));
+    }
     // The UI doesn't manage this flag; keep it once it's set.
     let mut settings = settings;
     settings.tray_notice_shown |= store.get().tray_notice_shown;
     store.set(settings.clone()).await?;
     Ok(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_player_names() {
+        assert!(is_player_name("Steve"));
+        assert!(is_player_name("a_b_c_123"));
+        assert!(!is_player_name("ab"));
+        assert!(!is_player_name("seventeen_chars_x"));
+        assert!(!is_player_name("op Steve"));
+        assert!(!is_player_name("Stève"));
+    }
+
+    #[test]
+    fn checks_icons() {
+        let png = |w: u32, h: u32| {
+            let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+            bytes.extend(w.to_be_bytes());
+            bytes.extend(h.to_be_bytes());
+            bytes
+        };
+        assert!(validate_icon(&png(64, 64)).is_ok());
+        assert!(validate_icon(&png(128, 128)).is_err());
+        assert!(validate_icon(b"GIF89a").is_err());
+    }
 }

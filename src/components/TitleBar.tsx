@@ -8,9 +8,8 @@ import { useMatch } from "react-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRuntimes, useServer, useSettings } from "@/api/queries";
 import { SERVER_ICONS } from "@/lib/art";
+import { IS_MAC } from "@/lib/platform";
 import { cn } from "@/lib/utils";
-
-const IS_MAC = navigator.userAgent.includes("Mac");
 
 /** "Survival with friends", "New server", "Settings", or nothing on the list. */
 function useContextLabel() {

@@ -1,4 +1,4 @@
-// The "Server" tab: memory, JVM arguments and the Minecraft version.
+// The bottom of the Properties tab: memory, JVM arguments and the Minecraft version.
 import { useState } from "react";
 import { FolderOpenIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -12,10 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -26,6 +23,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { KeyLabel, Row, Section } from "@/components/SettingsSection";
 import { errorMessage } from "@/api/errors";
 import { useAppInfo, useChangeVersion, useUpdateLaunchSettings, useVersions } from "@/api/queries";
 import {
@@ -72,79 +70,73 @@ function LaunchSettings({ server, active }: { server: ServerConfig; active: bool
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Performance</CardTitle>
-        <CardDescription>Applies the next time the server starts.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <Label>Memory</Label>
-            <span className="text-sm font-medium">{formatMemory(memoryMb)}</span>
-          </div>
-          <Slider
-            min={MIN_MEMORY_MB}
-            max={maxMb}
-            step={STEP_MB}
-            value={[memoryMb]}
-            onValueChange={([value]) => setMemoryMb(value)}
-          />
-          <p className="text-muted-foreground text-xs">
-            {total !== null &&
-              `This computer has ${formatMemory(Math.round(total / 1024) * 1024)}. `}
-            2–4 GB is plenty for a few friends; modded servers often want 6 GB or more.
+    <Section title="Memory and Java">
+      <Row>
+        <div className="flex items-baseline justify-between gap-3">
+          <KeyLabel id="memory-label">Memory</KeyLabel>
+          <b className="text-[22px] font-extrabold">{formatMemory(memoryMb)}</b>
+        </div>
+        <Slider
+          aria-labelledby="memory-label"
+          min={MIN_MEMORY_MB}
+          max={maxMb}
+          step={STEP_MB}
+          value={[memoryMb]}
+          onValueChange={([value]) => setMemoryMb(value)}
+        />
+        <p className="text-muted-foreground text-[13px] leading-snug">
+          {total !== null && `This PC has ${formatMemory(Math.round(total / 1024) * 1024)}. `}
+          2–4 GB is plenty for a few friends; modded servers often want 6 GB or more.
+        </p>
+        {tooMuch && (
+          <p className="bg-amber-bg border-amber text-amber-text flex gap-2.5 rounded border-l-4 px-3.5 py-3 text-[13px] leading-snug">
+            <TriangleAlertIcon className="text-amber mt-0.5 size-4 shrink-0" />
+            That's most of this computer's memory. Leave some for the computer itself and for
+            Minecraft if you play on it.
           </p>
-          {tooMuch && (
-            <p className="flex gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-              <TriangleAlertIcon className="size-4 shrink-0" />
-              That's most of this computer's memory. Leave some for the computer itself and for
-              Minecraft if you play on it.
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-0.5">
-              <Label htmlFor="custom-jvm">Custom JVM arguments</Label>
-              <p className="text-muted-foreground text-xs">
-                For advanced users. Memory is set with the slider above.
-              </p>
-            </div>
-            <Switch
-              id="custom-jvm"
-              checked={custom}
-              onCheckedChange={(checked) => {
-                setCustom(checked);
-                if (checked && !args.trim()) setArgs(recommended.join(" "));
-              }}
-            />
-          </div>
-          {custom ? (
-            <Textarea
-              className="min-h-24 font-mono text-xs"
-              placeholder="-XX:+UseG1GC …"
-              value={args}
-              onChange={(e) => setArgs(e.target.value)}
-            />
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              {server.platform === "paper"
-                ? recommended.length > 0
-                  ? `Using Paper's recommended flags (${recommended.length} flags).`
-                  : "Paper's recommended flags are used once the server is installed."
-                : "Using Java's defaults."}
-            </p>
-          )}
-        </div>
-
-        <Button onClick={save} disabled={!dirty || update.isPending}>
+        )}
+      </Row>
+      <Row
+        title="Custom JVM arguments"
+        description="For advanced users. Memory is set with the slider above."
+        control={
+          <Switch
+            size="lg"
+            aria-label="Custom JVM arguments"
+            checked={custom}
+            onCheckedChange={(checked) => {
+              setCustom(checked);
+              if (checked && !args.trim()) setArgs(recommended.join(" "));
+            }}
+          />
+        }
+      >
+        {custom ? (
+          <Textarea
+            aria-label="JVM arguments"
+            className="bg-rail dark:bg-rail border-border-strong min-h-24 rounded font-mono text-xs"
+            placeholder="-XX:+UseG1GC …"
+            value={args}
+            onChange={(e) => setArgs(e.target.value)}
+          />
+        ) : (
+          <p className="text-faint text-xs">
+            {server.platform === "paper"
+              ? recommended.length > 0
+                ? `Using Paper's recommended flags (${recommended.length} flags).`
+                : "Paper's recommended flags are used once the server is installed."
+              : "Using Java's defaults."}
+          </p>
+        )}
+      </Row>
+      <Row className="flex-row items-center justify-between">
+        <span className="text-faint text-xs">Applies the next time the server starts.</span>
+        <Button variant="outline" onClick={save} disabled={!dirty || update.isPending}>
           {update.isPending && <LoaderCircleIcon className="animate-spin" />}
-          Save changes
+          Save memory and Java
         </Button>
-      </CardContent>
-    </Card>
+      </Row>
+    </Section>
   );
 }
 
@@ -177,31 +169,34 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Version</CardTitle>
-        <CardDescription>
-          {platformName(server.platform)} {server.mcVersion}
-          {isInstalled(server) && install && (
-            <>
-              {install.details && ` · ${install.details}`} · Java {install.javaMajor}
-            </>
-          )}
-          {isInstalled(server) && install?.experimental && (
-            <Badge variant="outline" className="ml-2">
+    <Section title="Minecraft version">
+      <Row
+        title={`${platformName(server.platform)} ${server.mcVersion}`}
+        badge={
+          isInstalled(server) &&
+          install?.experimental && (
+            <span className="bg-amber-bg text-amber-text rounded-[3px] px-1.5 py-0.5 text-[10px] font-extrabold tracking-[0.08em] uppercase">
               Experimental build
-            </Badge>
-          )}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
+            </span>
+          )
+        }
+        description={
+          isInstalled(server) && install
+            ? [install.details, `Java ${install.javaMajor}`].filter(Boolean).join(" · ")
+            : "Installed the next time the server starts."
+        }
+      />
+      <Row>
         <div className="flex flex-wrap items-center gap-2">
           <Select
             value={selected}
             onValueChange={setTarget}
             disabled={versions.isPending || active}
           >
-            <SelectTrigger className="w-56">
+            <SelectTrigger
+              aria-label="Minecraft version"
+              className="bg-rail dark:bg-rail border-border-strong w-56 rounded data-[size=default]:h-10"
+            >
               <SelectValue placeholder="Loading versions…" />
             </SelectTrigger>
             <SelectContent className="max-h-72">
@@ -221,25 +216,31 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
           </Select>
           <Button
             variant="outline"
+            className="h-10"
             disabled={active || selected === server.mcVersion || change.isPending}
             onClick={() => setConfirming(true)}
           >
             Change version
           </Button>
         </div>
-        <div className="flex items-center gap-2">
-          <Switch id="show-snapshots" checked={snapshots} onCheckedChange={setSnapshots} />
-          <Label htmlFor="show-snapshots" className="text-muted-foreground text-sm font-normal">
-            Show snapshots and pre-releases
-          </Label>
-        </div>
+        <label className="text-muted-foreground flex w-fit items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={snapshots}
+            onChange={(e) => setSnapshots(e.target.checked)}
+            className="accent-green size-3.5"
+          />
+          Show snapshots and pre-releases
+        </label>
         {active && (
-          <p className="text-muted-foreground text-sm">Stop the server to change its version.</p>
+          <p className="text-muted-foreground text-[13px]">
+            Stop the server to change its version.
+          </p>
         )}
         {versions.error && (
-          <p className="text-destructive text-sm">{errorMessage(versions.error)}</p>
+          <p className="text-red-soft text-[13px]">{errorMessage(versions.error)}</p>
         )}
-      </CardContent>
+      </Row>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
@@ -292,7 +293,7 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </Section>
   );
 }
 
@@ -305,7 +306,7 @@ export default function ServerSetup({
 }) {
   const active = isActive(status);
   return (
-    <div className="grid gap-4">
+    <>
       {/* `key` resets the form when the saved values change. */}
       <LaunchSettings
         key={`${server.memoryMb}|${server.jvmArgs}|${server.install?.mcVersion}`}
@@ -313,6 +314,6 @@ export default function ServerSetup({
         active={active}
       />
       <VersionSettings server={server} active={active} />
-    </div>
+    </>
   );
 }

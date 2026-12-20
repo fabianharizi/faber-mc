@@ -1,80 +1,406 @@
+import { useEffect, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { FolderOpenIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import PageHeader from "@/components/PageHeader";
+import { ComingSoonBadge, OptionCard } from "@/components/choice";
+import ErrorState from "@/components/ErrorState";
+import { Row, Section } from "@/components/SettingsSection";
 import { errorMessage } from "@/api/errors";
-import { useAppInfo, useSettings, useUpdateSettings } from "@/api/queries";
-import { api } from "@/api/servers";
+import {
+  useAppInfo,
+  useJavaRuntimes,
+  useRemoveJavaRuntime,
+  useSettings,
+  useUpdateSettings,
+} from "@/api/queries";
+import { api, type AppSettings } from "@/api/servers";
+import { formatBytes } from "@/lib/format";
+import { EULA_URL } from "@/lib/links";
+import { START_AT_LOGIN_LABEL } from "@/lib/platform";
+import { cn } from "@/lib/utils";
+import { maxMemoryGb } from "@/pages/create/wizard";
+
+const SECTIONS = [
+  { id: "general", name: "General" },
+  { id: "servers", name: "Servers" },
+  { id: "java", name: "Java" },
+  { id: "playit", name: "playit.gg" },
+  { id: "about", name: "About" },
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]["id"];
 
 export default function SettingsPage() {
-  const info = useAppInfo();
-  const settings = useSettings();
-  const updateSettings = useUpdateSettings();
+  const [active, setActive] = useState<SectionId>("general");
+
+  // Highlight the section at the top of the view while scrolling.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting);
+        if (visible.length > 0) setActive(visible[0].target.id.slice(4) as SectionId);
+      },
+      { rootMargin: "0px 0px -75% 0px" },
+    );
+    for (const s of SECTIONS) {
+      const el = document.getElementById(`set-${s.id}`);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, []);
+
+  function jump(id: SectionId) {
+    setActive(id);
+    document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
-    <>
-      <PageHeader title="Settings" />
-      <div className="grid gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Window</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-start justify-between gap-6">
-            <div className="space-y-1">
-              <Label htmlFor="close-to-tray">Keep running in the tray when closed</Label>
-              <p className="text-muted-foreground text-sm">
-                Closing the window hides the app to the tray (next to the clock), so servers keep
-                running. Click the tray icon to bring it back, or right-click it to quit.
-              </p>
-            </div>
-            <Switch
-              id="close-to-tray"
-              checked={settings.data?.closeToTray ?? true}
-              disabled={!settings.data || updateSettings.isPending}
-              onCheckedChange={(closeToTray) =>
-                settings.data &&
-                updateSettings.mutate(
-                  { ...settings.data, closeToTray },
-                  { onError: (e) => toast.error(errorMessage(e)) },
-                )
-              }
-            />
-          </CardContent>
-        </Card>
+    <div className="px-10 pt-8 pb-10">
+      <h1 className="text-[28px] leading-tight font-extrabold">Settings</h1>
+      <p className="text-muted-foreground mt-1.5">
+        These apply to the whole app. Each server's own settings are on its page.
+      </p>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Storage</CardTitle>
-            <CardDescription>
-              Servers, worlds and downloaded Java versions are stored here.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex items-center gap-3">
-            <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1.5 text-sm">
-              {info.data?.dataDir ?? "…"}
-            </code>
-            <Button
-              variant="outline"
-              onClick={() => api.openDataFolder().catch((e) => toast.error(errorMessage(e)))}
+      <div className="mt-7 flex items-start gap-6">
+        <nav
+          aria-label="Settings sections"
+          className="sticky top-6 flex w-34 shrink-0 flex-col gap-0.5"
+        >
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-current={active === s.id ? "true" : undefined}
+              onClick={() => jump(s.id)}
+              className={cn(
+                "rounded px-2.5 py-2 text-left text-[13px] font-bold transition-colors",
+                active === s.id
+                  ? "bg-tile text-white"
+                  : "text-muted-foreground hover:bg-tile/50 hover:text-white",
+              )}
             >
-              <FolderOpenIcon />
-              Open
-            </Button>
-          </CardContent>
-        </Card>
+              {s.name}
+            </button>
+          ))}
+        </nav>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>About</CardTitle>
-            <CardDescription>
-              MC Server GUI {info.data?.version ?? ""}. Not affiliated with Mojang or Microsoft.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <div className="flex max-w-[680px] min-w-0 flex-1 flex-col gap-4">
+          <GeneralSection />
+          <ServersSection />
+          <JavaSection />
+          <PlayitSection />
+          <AboutSection />
+        </div>
       </div>
-    </>
+    </div>
+  );
+}
+
+/** Saves app settings, merging in one change. */
+function useSaveSettings() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  return {
+    settings: settings.data,
+    saving: update.isPending,
+    save: (changes: Partial<AppSettings>) => {
+      if (!settings.data) return;
+      update.mutate(
+        { ...settings.data, ...changes },
+        { onError: (e) => toast.error(errorMessage(e)) },
+      );
+    },
+  };
+}
+
+// ---- Sections ---------------------------------------------------------------
+
+function GeneralSection() {
+  const { settings, saving, save } = useSaveSettings();
+  const closeToTray = settings?.closeToTray ?? true;
+  const options = [
+    {
+      tray: true,
+      name: "Keep running in the tray",
+      description: "Servers stay online. Open the app again from the tray icon.",
+    },
+    {
+      tray: false,
+      name: "Quit and stop servers",
+      description: "Every server is stopped safely before the app closes.",
+    },
+  ];
+
+  return (
+    <Section id="set-general" title="General">
+      <Row
+        title="When you close the window"
+        description="Running servers keep going in the tray unless you choose to quit."
+      >
+        <div
+          role="radiogroup"
+          aria-label="When you close the window"
+          className="grid gap-2.5 sm:grid-cols-2"
+        >
+          {options.map((o) => (
+            <OptionCard
+              key={o.name}
+              role="radio"
+              aria-pressed={undefined}
+              aria-checked={closeToTray === o.tray}
+              selected={closeToTray === o.tray}
+              disabled={!settings || saving}
+              onClick={() => save({ closeToTray: o.tray })}
+              className="gap-1 p-3.5"
+            >
+              <b className="text-sm font-extrabold">{o.name}</b>
+              <span className="text-muted-foreground text-xs leading-snug">{o.description}</span>
+            </OptionCard>
+          ))}
+        </div>
+      </Row>
+      <Row
+        title={START_AT_LOGIN_LABEL}
+        badge={<ComingSoonBadge />}
+        description="Open the app in the tray when you log in, so servers can start automatically."
+        control={<Switch size="lg" aria-label={START_AT_LOGIN_LABEL} checked={false} disabled />}
+      />
+      <Row
+        title="Install updates automatically"
+        badge={<ComingSoonBadge />}
+        description="Downloads updates in the background and installs them the next time you open the app."
+        control={
+          <Switch size="lg" aria-label="Install updates automatically" checked={false} disabled />
+        }
+      />
+      <Row
+        title="Language"
+        description="More languages will come from the community."
+        control={
+          <select
+            aria-label="Language"
+            disabled
+            className="bg-rail border-border-strong h-10 w-32 rounded border px-3 text-sm"
+          >
+            <option>English</option>
+          </select>
+        }
+      />
+    </Section>
+  );
+}
+
+function ServersSection() {
+  const info = useAppInfo();
+  const { settings, save } = useSaveSettings();
+  const maxGb = maxMemoryGb(info.data?.totalMemoryMb);
+  const savedGb = Math.round((settings?.defaultMemoryMb ?? 4096) / 1024);
+  // While dragging, show the slider's value; save when let go.
+  const [dragGb, setDragGb] = useState<number | null>(null);
+  const shownGb = Math.min(dragGb ?? savedGb, maxGb);
+  const dataDir = info.data?.dataDir;
+  const separator = dataDir?.includes("\\") ? "\\" : "/";
+
+  return (
+    <Section id="set-servers" title="Servers">
+      <Row title="Server folder" description="Where worlds, plugins and backups are saved.">
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="bg-rail border-border min-w-0 flex-1 truncate rounded border px-3 py-2 font-mono text-xs">
+            {dataDir ? `${dataDir}${separator}servers` : "…"}
+          </code>
+          <Button variant="outline" disabled title="Moving the folder comes in a later update">
+            Change
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => api.openDataFolder(true).catch((e) => toast.error(errorMessage(e)))}
+          >
+            <FolderOpenIcon />
+            Open
+          </Button>
+        </div>
+      </Row>
+      <Row
+        title="Default memory for new servers"
+        description="You can still change it per server."
+        control={
+          <>
+            <Slider
+              aria-label="Default memory"
+              className="w-36"
+              min={1}
+              max={maxGb}
+              step={1}
+              disabled={!settings}
+              value={[shownGb]}
+              onValueChange={([gb]) => setDragGb(gb)}
+              onValueCommit={([gb]) => {
+                setDragGb(null);
+                save({ defaultMemoryMb: gb * 1024 });
+              }}
+            />
+            <b className="w-11 text-right text-sm font-extrabold">{shownGb} GB</b>
+          </>
+        }
+      />
+      <Row
+        title="Back up before updating a server"
+        badge={<ComingSoonBadge />}
+        description="Saves a copy of the world before changing its Minecraft version."
+        control={
+          <Switch
+            size="lg"
+            aria-label="Back up before updating a server"
+            checked={false}
+            disabled
+          />
+        }
+      />
+      <Row
+        title="Ask before stopping running servers"
+        description="Shows a warning when you quit the app with servers running. Always on for now."
+        control={
+          <Switch size="lg" aria-label="Ask before stopping running servers" checked disabled />
+        }
+      />
+    </Section>
+  );
+}
+
+function JavaSection() {
+  const runtimes = useJavaRuntimes();
+  const remove = useRemoveJavaRuntime();
+
+  return (
+    <Section id="set-java" title="Java">
+      <Row
+        title="Java runtimes"
+        description="Downloaded automatically when a server needs them. Shared between servers."
+      >
+        {runtimes.error ? (
+          <ErrorState error={runtimes.error} onRetry={() => runtimes.refetch()} />
+        ) : runtimes.data?.length === 0 ? (
+          <p className="text-faint text-[13px]">
+            None yet. Starting a server for the first time downloads the Java it needs.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {runtimes.data?.map((r) => {
+              const used = r.usedBy.length > 0;
+              return (
+                <li
+                  key={r.major}
+                  className="bg-app flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 rounded px-3.5 py-2"
+                >
+                  <b className="w-16 text-sm">Java {r.major}</b>
+                  <span
+                    className="text-muted-foreground flex-1 text-xs"
+                    title={r.usedBy.join(", ")}
+                  >
+                    Temurin {r.version ?? r.major} · {formatBytes(r.sizeBytes)} ·{" "}
+                    {used
+                      ? `used by ${r.usedBy.length} server${r.usedBy.length === 1 ? "" : "s"}`
+                      : "not used"}
+                  </span>
+                  {used ? (
+                    <span className="text-green-text text-[11px] font-extrabold tracking-[0.08em] uppercase">
+                      In use
+                    </span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={remove.isPending}
+                      onClick={() =>
+                        remove.mutate(r.major, {
+                          onSuccess: () => toast.success(`Removed Java ${r.major}`),
+                          onError: (e) => toast.error(errorMessage(e)),
+                        })
+                      }
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Row>
+      <Row
+        title="Download Java automatically"
+        description="Always on for now. Picking your own Java install comes later."
+        control={<Switch size="lg" aria-label="Download Java automatically" checked disabled />}
+      />
+    </Section>
+  );
+}
+
+function PlayitSection() {
+  return (
+    <Section id="set-playit" title="playit.gg">
+      <Row
+        title="Not connected"
+        badge={<ComingSoonBadge />}
+        description="Sharing through playit.gg comes in the next update. You'll connect your account the first time you share a server."
+      />
+      <Row
+        title="Keep the tunnel agent running only while servers are"
+        description="Stops playit.gg in the background when no server that uses it is running."
+        control={
+          <Switch
+            size="lg"
+            aria-label="Keep the tunnel agent running only while servers are"
+            checked
+            disabled
+          />
+        }
+      />
+    </Section>
+  );
+}
+
+function AboutSection() {
+  const info = useAppInfo();
+  return (
+    <Section id="set-about" title="About">
+      <Row
+        title={`MC Server GUI ${info.data?.version ?? ""}`}
+        description="Updates come with a later release."
+        control={
+          <Button variant="outline" disabled>
+            Check for updates
+          </Button>
+        }
+      />
+      <Row
+        title="App data"
+        description="Servers, downloaded Java and settings. Useful for bug reports."
+        control={
+          <Button
+            variant="outline"
+            onClick={() => api.openDataFolder().catch((e) => toast.error(errorMessage(e)))}
+          >
+            <FolderOpenIcon />
+            Open folder
+          </Button>
+        }
+      />
+      <p className="text-faint border-border border-t px-5 py-4 text-xs leading-normal">
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+        Running a server means accepting the{" "}
+        <button
+          type="button"
+          onClick={() => void openUrl(EULA_URL)}
+          className="text-soft underline underline-offset-2 hover:text-white"
+        >
+          Minecraft EULA
+        </button>
+        .
+      </p>
+    </Section>
   );
 }

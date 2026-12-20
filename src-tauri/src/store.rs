@@ -31,6 +31,16 @@ pub enum Platform {
     Fabric,
 }
 
+/// How friends reach the server, picked when it's created. The tunnel and
+/// UPnP themselves come in Step 4; for now this records the choice.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Sharing {
+    Playit,
+    PortForward,
+    Lan,
+}
+
 /// What we store in `server.json`. `camelCase` so the JSON matches the
 /// TypeScript types in `src/api/servers.ts`.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -64,11 +74,19 @@ pub struct ServerConfig {
     /// When it was last started (ms since 1970), for "last played".
     #[serde(default)]
     pub last_started_at: Option<u64>,
+    /// `None` for servers made before the create wizard asked.
+    #[serde(default)]
+    pub sharing: Option<Sharing>,
+    /// Console commands to run once the server is up for the first time
+    /// (like making its owner an operator). Cleared after they ran.
+    #[serde(default)]
+    pub first_start_commands: Vec<String>,
 }
 
 /// Banner and icon names the UI has pictures for.
 pub const BANNERS: &[&str] = &["grass", "snow", "desert", "purple", "night"];
-pub const ICONS: &[&str] = &["grass", "stone", "gem", "copper", "island"];
+/// "custom" = the user's own picture, in the folder as `server-icon.png`.
+pub const ICONS: &[&str] = &["grass", "stone", "gem", "copper", "island", "custom"];
 
 fn default_art() -> String {
     "grass".into()
@@ -133,6 +151,8 @@ pub struct NewServer {
     pub banner: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub sharing: Option<Sharing>,
 }
 
 pub struct ServerStore {
@@ -214,6 +234,8 @@ impl ServerStore {
             banner,
             icon,
             last_started_at: None,
+            sharing: new.sharing,
+            first_start_commands: Vec::new(),
         };
         let dir = self.dir(&config.id)?;
         tokio::fs::create_dir_all(&dir)
@@ -393,6 +415,7 @@ mod tests {
             memory_mb: 2048,
             banner: None,
             icon: None,
+            sharing: None,
         }
     }
 
