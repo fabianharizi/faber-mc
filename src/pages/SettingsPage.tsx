@@ -368,7 +368,7 @@ function AboutSection() {
   return (
     <Section id="set-about" title="About">
       <Row
-        title={`MC Server GUI ${info.data?.version ?? ""}`}
+        title={`Faber ${info.data?.version ?? ""}`}
         description="Updates come with a later release."
         control={
           <Button variant="outline" disabled>

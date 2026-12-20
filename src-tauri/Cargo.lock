@@ -1022,6 +1022,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "faber"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "futures-util",
+ "hex",
+ "libc",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.10.9",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+ "windows-sys 0.59.0",
+ "zip",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2122,32 +2148,6 @@ name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
-
-[[package]]
-name = "minecraft-server-gui"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "flate2",
- "futures-util",
- "hex",
- "libc",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha1",
- "sha2 0.10.9",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "thiserror 2.0.21",
- "tokio",
- "uuid",
- "windows-sys 0.59.0",
- "zip",
-]
 
 [[package]]
 name = "miniz_oxide"

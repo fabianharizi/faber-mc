@@ -36,7 +36,7 @@ A cross-platform desktop app for creating, running and sharing Minecraft servers
 ## Project layout
 
 ```
-minecraft-server-gui/
+faber/
 ├── src/                      # React frontend
 │   ├── api/                  # typed wrappers around Tauri invoke/events
 │   ├── components/

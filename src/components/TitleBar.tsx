@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useMatch } from "react-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRuntimes, useServer, useSettings } from "@/api/queries";
-import { SERVER_ICONS } from "@/lib/art";
+import logo from "@/assets/logo.png";
 import { IS_MAC } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
@@ -113,7 +113,7 @@ function WindowButtons() {
           before quitting while servers run. */}
       <WindowButton
         label={closeToTray ? "Close to tray" : "Close"}
-        title={closeToTray ? "Close to tray (servers keep running)" : "Quit MC Server GUI"}
+        title={closeToTray ? "Close to tray (servers keep running)" : "Quit Faber"}
         danger
         onClick={() => void appWindow.close()}
       >
@@ -143,13 +143,13 @@ export default function TitleBar() {
         )}
       >
         <img
-          src={SERVER_ICONS.grass}
+          src={logo}
           alt=""
           draggable={false}
-          className="pixelated pointer-events-none size-4 shrink-0"
+          className="pixelated pointer-events-none size-5 shrink-0"
         />
         <b data-tauri-drag-region className="text-soft font-extrabold tracking-[0.02em]">
-          MC Server GUI
+          Faber
         </b>
         {context && (
           <>

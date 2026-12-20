@@ -26,11 +26,8 @@ pub fn notify_hidden_once(app: &AppHandle) {
     let _ = app
         .notification()
         .builder()
-        .title("MC Server GUI is still running")
-        .body(
-            "Your servers keep running in the background. Click the icon in the tray \
-             (next to the clock, maybe under ^) to open the app, or right-click it to quit.",
-        )
+        .title("Faber is still running")
+        .body("Your servers keep running in the background. Click the tray icon to open the app.")
         .show();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -41,13 +38,13 @@ pub fn notify_hidden_once(app: &AppHandle) {
 }
 
 pub fn create(app: &App) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Open MC Server GUI", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Open Faber", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&show, &separator, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("MC Server GUI")
+        .tooltip("Faber")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

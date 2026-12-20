@@ -22,7 +22,7 @@ pub fn http() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             // APIs like PaperMC and Modrinth ask for a descriptive User-Agent.
-            .user_agent(concat!("mc-server-gui/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("faber/", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("failed to build HTTP client")
     })

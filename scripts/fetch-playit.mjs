@@ -33,7 +33,7 @@ const outDir = join(root, "src-tauri", "binaries");
 const outFile = join(outDir, `playitd-${triple}${ext}`);
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
-const headers = { "User-Agent": "mc-server-gui-build", Accept: "application/vnd.github+json" };
+const headers = { "User-Agent": "faber-build", Accept: "application/vnd.github+json" };
 // In CI, use the workflow's token: GitHub limits anonymous API calls per IP,
 // and CI runners share IPs.
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;

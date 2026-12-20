@@ -40,7 +40,7 @@ export type WizardProps = {
   update: (changes: Partial<WizardState>) => void;
 };
 
-const USERNAME_KEY = "mc-server-gui.username";
+const USERNAME_KEY = "faber.username";
 
 export function rememberedUsername() {
   return localStorage.getItem(USERNAME_KEY) ?? "";

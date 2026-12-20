@@ -359,7 +359,7 @@ async fn start(
     // app (like the port) always apply.
     tokio::fs::write(
         dir.join("eula.txt"),
-        "# Accepted by the user in MC Server GUI (https://aka.ms/MinecraftEULA)\neula=true\n",
+        "# Accepted by the user in Faber (https://aka.ms/MinecraftEULA)\neula=true\n",
     )
     .await
     .map_err(anyhow::Error::from)?;
