@@ -60,6 +60,7 @@ const ICON_FILE: &str = "server-icon.png";
 
 #[tauri::command]
 pub async fn create_server(
+    app: AppHandle,
     store: State<'_, ServerStore>,
     server: NewServer,
     setup: Option<ServerSetup>,
@@ -81,6 +82,7 @@ pub async fn create_server(
     }
 
     let config = store.create(server).await?;
+    crate::tray::refresh(&app);
     let dir = store.server_dir(&config.id)?;
     if !setup.properties.is_empty() {
         properties::set_many(&dir.join("server.properties"), &setup.properties).await?;
@@ -145,21 +147,27 @@ pub async fn get_server_icon(
 
 #[tauri::command]
 pub async fn rename_server(
+    app: AppHandle,
     store: State<'_, ServerStore>,
     id: String,
     name: String,
 ) -> CommandResult<ServerConfig> {
-    Ok(store.rename(&id, &name).await?)
+    let config = store.rename(&id, &name).await?;
+    crate::tray::refresh(&app);
+    Ok(config)
 }
 
 #[tauri::command]
 pub async fn delete_server(
+    app: AppHandle,
     store: State<'_, ServerStore>,
     manager: State<'_, ServerManager>,
     id: String,
 ) -> CommandResult<()> {
     ensure_stopped(&manager, &id, "deleting it").await?;
-    Ok(store.delete(&id).await?)
+    store.delete(&id).await?;
+    crate::tray::refresh(&app);
+    Ok(())
 }
 
 /// Memory and custom JVM arguments (`None` or empty = the defaults).
@@ -338,7 +346,7 @@ pub async fn restart_server(
     start(&app, &store, &manager, &id).await
 }
 
-async fn start(
+pub(crate) async fn start(
     app: &AppHandle,
     store: &ServerStore,
     manager: &ServerManager,

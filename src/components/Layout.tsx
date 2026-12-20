@@ -1,9 +1,9 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useNavigate } from "react-router";
 import { FlaskConicalIcon, ServerIcon, SettingsIcon, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import QuitDialog from "@/components/QuitDialog";
 import TitleBar from "@/components/TitleBar";
-import { useRuntimeEvents } from "@/api/events";
+import { useNavigateRequested, useRuntimeEvents } from "@/api/events";
 import { cn } from "@/lib/utils";
 
 /** A 52×52 square in the rail; the active one gets a tile and a green bar. */
@@ -40,6 +40,8 @@ function RailItem({ to, icon: Icon, label }: { to: string; icon: LucideIcon; lab
 /** App shell: the icon rail on the left, the current page on the right. */
 export default function Layout() {
   useRuntimeEvents();
+  const navigate = useNavigate();
+  useNavigateRequested((path) => navigate(path));
   return (
     <div className="flex h-screen flex-col">
       <TitleBar />

@@ -38,6 +38,11 @@ export function useCloseRequested(onRequest: () => void) {
   useTauriEvent<null>("close-requested", onRequest);
 }
 
+/** The tray menu asks to show a page (like "/settings"). */
+export function useNavigateRequested(onNavigate: (path: string) => void) {
+  useTauriEvent<string>("navigate", onNavigate);
+}
+
 /**
  * Download progress while server `id` installs; null until the first update.
  * Mount it only during an install, so each install starts fresh.

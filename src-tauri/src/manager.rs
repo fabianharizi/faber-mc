@@ -64,8 +64,8 @@ impl Status {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeInfo {
-    id: String,
-    status: Status,
+    pub id: String,
+    pub status: Status,
     players: Vec<OnlinePlayer>,
     last_error: Option<String>,
     /// When the current run started (ms since 1970), for showing uptime.
@@ -194,6 +194,7 @@ impl Instance {
 
 fn emit_runtime(app: &AppHandle, info: RuntimeInfo) {
     let _ = app.emit("server-runtime", info);
+    crate::tray::refresh(app);
 }
 
 fn emit_log(app: &AppHandle, id: &str, line: &str) {
