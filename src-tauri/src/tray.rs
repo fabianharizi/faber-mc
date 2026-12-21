@@ -24,6 +24,7 @@ const TRAY_ID: &str = "main";
 /// A white "F" on transparent, for dark taskbars and the macOS menu bar.
 const WHITE_ICON: &[u8] = include_bytes!("../icons/tray.png");
 /// The full-color logo, for light Windows taskbars where white would vanish.
+#[cfg(windows)]
 const COLOR_ICON: &[u8] = include_bytes!("../icons/32x32.png");
 
 /// Which icon the tray shows now: 0 = not set yet, 1 = white, 2 = color.
