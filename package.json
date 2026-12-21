@@ -2,6 +2,7 @@
   "name": "faber",
   "private": true,
   "version": "0.1.0",
+  "license": "GPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
@@ -10,6 +11,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "fetch:playit": "node scripts/fetch-playit.mjs",
+    "notices": "node scripts/notices.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

@@ -27,6 +27,7 @@
   },
   "bundle": {
     "active": true,
+    "license": "GPL-3.0-only",
     "targets": "all",
     "externalBin": [
       "binaries/playitd"
