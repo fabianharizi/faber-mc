@@ -657,7 +657,9 @@ pub async fn add_files(kind: &Kind, paths: Vec<PathBuf>) -> Result<Added> {
         let checked = add_file(kind, &path, &name).await;
         match checked {
             Ok(()) => result.added.push(name),
-            Err(e) => result.problems.push(format!("{name}: {e:#}")),
+            Err(e) => result
+                .problems
+                .push(format!("{name}: {}", crate::error::describe(&e))),
         }
     }
     Ok(result)

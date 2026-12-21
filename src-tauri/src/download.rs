@@ -129,7 +129,7 @@ pub async fn download(
         match download_once(url, dest, checksum, &mut on_progress).await {
             Ok(()) => return Ok(()),
             Err(e) if attempt < ATTEMPTS => {
-                eprintln!("download attempt {attempt} failed, retrying: {e:#}");
+                log::warn!("download attempt {attempt} failed, retrying: {e:#}");
                 tokio::time::sleep(std::time::Duration::from_secs(u64::from(attempt) * 2)).await;
                 attempt += 1;
             }
@@ -149,7 +149,13 @@ async fn download_once(
         .get(url)
         .send()
         .await
-        .with_context(|| format!("request to {url} failed"))?
+        .with_context(|| {
+            let host = reqwest::Url::parse(url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .unwrap_or_else(|| url.to_owned());
+            format!("couldn't download from {host}")
+        })?
         .error_for_status()?;
     let total = response.content_length();
 

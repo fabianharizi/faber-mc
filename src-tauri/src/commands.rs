@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::error::{CommandError, CommandResult, UserError};
+use crate::error::{CommandError, CommandResult, UserError, describe};
 use crate::manager::{Launch, RuntimeInfo, ServerManager};
 use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
@@ -148,13 +148,13 @@ pub async fn pick_server_to_import(
     if zip {
         path = server_import::unpack(&data_dir, &path)
             .await
-            .map_err(|e| invalid(format!("{e:#}")))?;
+            .map_err(|e| invalid(describe(&e)))?;
     }
     match server_import::inspect(&path).await {
         Ok(found) => Ok(Some(found)),
         Err(e) => {
             server_import::discard(&data_dir, &path).await;
-            Err(invalid(format!("{e:#}")))
+            Err(invalid(describe(&e)))
         }
     }
 }
@@ -178,7 +178,10 @@ pub async fn import_server(
     let dir = store.server_dir(&config.id)?;
     if let Err(e) = server_import::copy_server(&source, &dir, moving).await {
         let _ = store.delete(&config.id).await;
-        return Err(invalid(format!("couldn't copy the server: {e:#}")));
+        return Err(invalid(format!(
+            "couldn't copy the server: {}",
+            describe(&e)
+        )));
     }
     server_import::discard(&data_dir, &source).await;
     crate::tray::refresh(&app);
@@ -411,7 +414,7 @@ pub async fn read_log_file(
 ) -> CommandResult<logs::LogContent> {
     logs::read(&store.server_dir(&id)?, &path)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 // ---- Backups --------------------------------------------------------------
@@ -426,7 +429,7 @@ pub async fn list_backups(app: AppHandle, id: String) -> CommandResult<Vec<backu
 pub async fn create_backup(app: AppHandle, id: String) -> CommandResult<backups::BackupInfo> {
     backups::create(&app, &id, backups::Kind::Manual)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 #[tauri::command]
@@ -444,7 +447,7 @@ pub async fn restore_backup(
     ensure_stopped(&manager, &id, "restoring a backup").await?;
     backups::restore(&app, &id, &file)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 // ---- Worlds ------------------------------------------------------------------
@@ -467,7 +470,7 @@ pub async fn set_active_world(
     ensure_stopped(&manager, &id, "switching worlds").await?;
     worlds::set_active(&store.server_dir(&id)?, &name)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 #[tauri::command]
@@ -480,7 +483,7 @@ pub async fn create_world(
     ensure_stopped(&manager, &id, "making a new world").await?;
     worlds::create(&store.server_dir(&id)?, &world)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 /// Paper can have other worlds open too (with plugins), so this waits for a stop.
@@ -494,7 +497,7 @@ pub async fn delete_world(
     ensure_stopped(&manager, &id, "deleting a world").await?;
     worlds::delete(&store.server_dir(&id)?, &name)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 /// The player's own worlds from the Minecraft launcher.
@@ -511,7 +514,7 @@ pub async fn import_singleplayer_world(
 ) -> CommandResult<String> {
     worlds::import_save(&store.server_dir(&id)?, &folder)
         .await
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 /// Asks for a .zip, then unpacks it. `None` if the user cancelled.
@@ -537,7 +540,7 @@ pub async fn import_world_zip(
     worlds::import_zip(&store.server_dir(&id)?, &path)
         .await
         .map(Some)
-        .map_err(|e| invalid(format!("{e:#}")))
+        .map_err(|e| invalid(describe(&e)))
 }
 
 /// Zips a world into the Downloads folder and shows it. Works while the
@@ -559,13 +562,13 @@ pub async fn export_world(
         }
         backups::pause_saving(&app, &manager, &id)
             .await
-            .map_err(|e| invalid(format!("{e:#}")))?;
+            .map_err(|e| invalid(describe(&e)))?;
     }
     let result = worlds::export(&dir, &name, &downloads).await;
     if playing {
         let _ = manager.send_command(&app, &id, "save-on").await;
     }
-    let zip = result.map_err(|e| invalid(format!("{e:#}")))?;
+    let zip = result.map_err(|e| invalid(describe(&e)))?;
     // Windows waits for Explorer to answer before this returns, which can
     // take a while: don't keep the result (and the "Zipping…" toast) waiting.
     let reveal = zip.clone();
@@ -584,7 +587,7 @@ async fn addon_kind(store: &ServerStore, id: &str) -> anyhow::Result<addons::Kin
 
 /// Errors from Modrinth are worth showing as they are.
 fn addon_error(e: anyhow::Error) -> CommandError {
-    invalid(format!("{e:#}"))
+    invalid(describe(&e))
 }
 
 #[tauri::command]
@@ -844,7 +847,12 @@ pub async fn change_version(
     if has_world && settings.get().backup_before_update {
         backups::create(&app, &id, backups::Kind::BeforeUpdate)
             .await
-            .map_err(|e| invalid(format!("the backup before updating failed: {e:#}")))?;
+            .map_err(|e| {
+                invalid(format!(
+                    "the backup before updating failed: {}",
+                    describe(&e)
+                ))
+            })?;
     }
     Ok(store.set_version(&id, &version).await?)
 }
