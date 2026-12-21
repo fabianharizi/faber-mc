@@ -52,6 +52,24 @@ jobs:
             exit 1
           fi
 
+      # The tag's message is the release notes: they go on the release page
+      # and into latest.json, which Faber shows in its update dialog.
+      - name: Release notes from the tag message
+        id: notes
+        shell: bash
+        run: |
+          # The checkout has the tagged commit, not the tag object with the message.
+          git fetch --depth=1 --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          if [ "$(git cat-file -t "${GITHUB_REF_NAME}")" != "tag" ]; then
+            echo "::error::${GITHUB_REF_NAME} has no message. Tag with: git tag -a ${GITHUB_REF_NAME} --cleanup=verbatim -F notes.md"
+            exit 1
+          fi
+          {
+            echo "body<<FABER_NOTES_END"
+            git tag -l --format='%(contents)' "${GITHUB_REF_NAME}"
+            echo "FABER_NOTES_END"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Install Linux system libraries for Tauri
         if: runner.os == 'Linux'
         run: |
@@ -92,6 +110,6 @@ jobs:
           args: --target ${{ matrix.target }}
           tagName: ${{ github.ref_name }}
           releaseName: Faber __VERSION__
-          releaseBody: See the notes below. New to Faber? Pick the download for your system.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           includeUpdaterJson: true

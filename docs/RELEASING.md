@@ -19,17 +19,29 @@ Installed copies download updates from the repository's GitHub Releases, so the 
    - `src-tauri/tauri.conf.json` → `version`
    - `src-tauri/Cargo.toml` → `version` (then run `cargo check` to update `Cargo.lock`)
    - `package.json` → `version`
+
+   For the first release, skip this step: everything already says `0.1.0`.
+
 2. Commit: `git commit -am "Release 0.2.0"`.
-3. Tag and push: `git tag v0.2.0 && git push && git push origin v0.2.0`.
-   The workflow refuses a tag that doesn't match the version in `tauri.conf.json`.
-4. Wait for the **Release** workflow to finish (about 15 minutes), then open the draft under **Releases**.
-5. Write what's new, in plain words, in the release notes. Faber shows them in its update dialog.
+3. Write what's new, in plain words, in a file outside the repository (say `notes.md`). Markdown works. These notes go on the release page **and** into Faber's update dialog, and they can't be changed for the update dialog after the build, so write them first.
+4. Tag with the notes as the tag's message, then push:
+
+   ```sh
+   git tag -a v0.2.0 --cleanup=verbatim -F notes.md
+   git push && git push origin v0.2.0
+   ```
+
+   `--cleanup=verbatim` keeps lines that start with `#` (Markdown headings), which git would otherwise drop. The workflow refuses a tag without a message (`-a` and `-F` or `-m`) and a tag that doesn't match the version in `tauri.conf.json`.
+
+5. Wait for the **Release** workflow to finish (about 15 minutes; **Actions** tab), then open the draft under **Releases** and check that every installer is there.
 6. Click **Publish release**. From then on, installed copies find the update when they open, and twice a day while running.
+
+If the workflow fails, fix the problem, then move the tag to the new commit and push it again: `git tag -d v0.2.0 && git push origin :v0.2.0`, delete the draft release, and repeat step 4.
 
 ## Before the first public release
 
 - [x] Choose a license and add a `LICENSE` file (GPL-3.0).
 - [ ] Make the repository public.
-- [ ] Add the two secrets above.
+- [ ] Add the signing key secret above.
 - [ ] Add screenshots to the README.
 - [ ] Test the installers on a real Windows, macOS and Linux machine (see PLAN.md, Step 7).
