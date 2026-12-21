@@ -50,9 +50,9 @@ Goal: answer the risky questions before building UI on top of them.
 - A GitHub Actions **check** on every push and pull request:
   - **Windows, macOS, Linux:** type-check and build the frontend, then `cargo clippy` the backend. It only compiles; nothing is tested on macOS or Linux yet.
   - **Linux only:** ESLint, Prettier and `rustfmt` (the results are the same on every OS).
-  - On macOS and Linux an empty placeholder stands in for `playitd`, because the real binaries for them come in Step 6.
+  - On macOS and Linux an empty placeholder stands in for `playitd`, because the real binaries for them come in Step 7.
 
-**Platform decision:** develop and test on Windows only for now. CI makes sure the code keeps compiling on macOS and Linux. Real support for them (agent binaries, testing, installers) is part of Step 6.
+**Platform decision:** develop and test on Windows only for now. CI makes sure the code keeps compiling on macOS and Linux. Real support for them (agent binaries, testing, installers) is part of Step 7.
 
 **Done when:**
 
@@ -106,7 +106,7 @@ Goal: answer the risky questions before building UI on top of them.
 **Notes from building it:**
 
 - Minecraft 26.x writes joins and leaves as `System chat: <name> joined the game`. The log parser accepts both that and the older format.
-- macOS orphan protection (the watchdog) moved to Step 6, with the rest of the macOS work.
+- macOS orphan protection (the watchdog) moved to Step 7, with the rest of the macOS work.
 - Added beyond the plan: a tray icon. Closing the window hides the app to the tray so servers keep running; Settings has a switch to make closing quit instead. That setting lives in `settings.json`, the first global setting the Rust side needs.
 - The Dev page now only holds the playit tunnel test, until Step 4.
 
@@ -248,7 +248,44 @@ These turn "a server that runs" into "a server you can look after" without the c
 
 ---
 
-## Step 6: Release readiness
+## Step 6: Worlds and add-ons
+
+The last two server tabs, so a server can be more than one vanilla world.
+
+### 6.1 Worlds tab
+
+- Every world in the server's folder (a folder with `level.dat`; Paper's `_nether` and `_the_end` folders count as part of their world), with its size and when it was last saved.
+- Switch the world the server plays (`level-name`), or make a new one with a name, type and seed.
+- Import a singleplayer world from the Minecraft launcher's `saves` folder, or a world from a `.zip`.
+- Download a world as a `.zip` into the Downloads folder (works while it runs, like a backup).
+- Delete worlds the server doesn't play.
+
+### 6.2 Mods, plugins and data packs (Modrinth)
+
+- The tab is named after what the server runs: Mods (Fabric), Plugins (Paper) or Data packs (Vanilla).
+- Browse and search Modrinth, filtered to the server's loader and Minecraft version (and to mods that work on a server). Popular first when nothing is typed.
+- Install with one click: the newest fitting version, checked against Modrinth's SHA-1, with its required dependencies (Fabric API, for most mods).
+- Results sort by most popular by default; best match, recently updated and newest are a menu away.
+- Add your own files with a button or by dropping them on the window. Each is checked to be the right kind first (a Fabric mod and not a Forge one, a plugin, a data pack and not a resource pack).
+- Installed list: Modrinth recognizes files by their SHA-1 for the name, icon and version, and says when there's an update. Turn add-ons off or on, update them one by one or all together, and remove them.
+
+**Done when:** an owner can bring their singleplayer world onto the server, add a few mods or plugins from the app, and keep them updated.
+
+✅
+
+**Notes from building it:**
+
+- Modrinth is the source because it has an open API with no key, covers Fabric mods, Paper/Spigot/Bukkit plugins and data packs, and gives file hashes for every download.
+- Plugins aren't searched by Modrinth's project type: many (EssentialsX among them) are filed as "mod", so the Paper/Spigot/Bukkit loaders tell them apart. They're matched to the server's whole release line (26.1 to 26.3 for a 26.3 server; 1.21 to 1.21.4 for 1.21.4), because plugin authors lag behind and plugins rarely break between nearby versions. Results not made for the exact version say what they were made for. Fabric mods and data packs stay exact.
+- Turning an add-on off renames `x.jar` to `x.jar.disabled`; Fabric and Paper only load `.jar` files. Data packs can't be turned off this way, so they can only be removed.
+- A running server keeps its add-on files open (Windows won't rename or delete them), so turning off, updating and removing wait for a stop. Installing works anytime and loads on the next start.
+- New worlds are made by Minecraft itself on the next start: Faber sets `level-name`, `level-seed` and `level-type` (`default`, `flat`, `largeBiomes`, `amplified`, which old and new versions both accept).
+- Imports are built in a hidden folder first and renamed into place, so a failed import leaves nothing behind. Zip imports take the folder with the shallowest `level.dat` and refuse paths that would land outside it.
+- The `.zip` picker is Tauri's dialog plugin, called from Rust, so the web page needs no extra permission.
+
+---
+
+## Step 7: Release readiness
 
 - **macOS and Linux support** (deferred from Step 0.5):
   - Find the `playitd` binary for each OS (inside `playit-macos-universal.tar.gz`; which `playit-linux-*` asset contains it) and add them to `fetch-playit.mjs`.
@@ -266,7 +303,6 @@ These turn "a server that runs" into "a server you can look after" without the c
   - Later, Flathub.
 - **App polish:**
   - Start at login ("Start with Windows" / "Open at login" / "Start on login"), with Tauri's autostart plugin.
-  - Hide the Worlds and Content tabs until they're built.
   - A pass over the first run: empty states, the EULA, and what happens with no internet or a failed Java download.
 - **App basics:** crash and error logs in the data directory, an "Export logs" button, and an About page with licenses (Mojang EULA notice, playit BSD-2 license, third-party notices).
 - **Docs:** a README with screenshots and a troubleshooting page.
@@ -275,9 +311,9 @@ These turn "a server that runs" into "a server you can look after" without the c
 
 ---
 
-## Step 7: After v1 (in rough priority order)
+## Step 8: After v1 (in rough priority order)
 
-### 7.1 Bedrock crossplay
+### 8.1 Bedrock crossplay
 
 - A "Allow Bedrock players" toggle, available on Paper and Fabric.
 - **Paper:** install Geyser and Floodgate (the spigot builds) from `download.geysermc.org`, verified with SHA-256.
@@ -289,13 +325,12 @@ These turn "a server that runs" into "a server you can look after" without the c
 
 **Done when:** a Bedrock client (phone or Windows) and a Java client can play together, using both playit and port forwarding.
 
-### 7.2 Everything else
+### 8.2 Everything else
 
 1. Scheduled backups with retention limits.
-2. Modrinth browser: search and install plugins and mods matched to the server's platform and version, with update checks.
-3. Forge / NeoForge providers using their installers in headless mode.
-4. Resource stats: CPU and RAM per server, plus TPS from the logs.
-5. Scheduled restarts.
-6. Import an existing server folder.
-7. A custom frp relay provider.
-8. Velocity proxy networks.
+2. Forge / NeoForge providers using their installers in headless mode.
+3. Resource stats: CPU and RAM per server, plus TPS from the logs.
+4. Scheduled restarts.
+5. Import an existing server folder.
+6. A custom frp relay provider.
+7. Velocity proxy networks.

@@ -32,7 +32,7 @@ mod imp {
     }
 }
 
-// TODO(Step 6): macOS via `sysctl hw.memsize`.
+// TODO(Step 7): macOS via `sysctl hw.memsize`.
 #[cfg(not(any(windows, target_os = "linux")))]
 mod imp {
     pub fn total_memory_mb() -> Option<u64> {

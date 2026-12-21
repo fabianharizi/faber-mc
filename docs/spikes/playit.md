@@ -68,7 +68,7 @@ Secret file: `playitd --secret-path <file>` accepts either the raw key or TOML `
   }
   ```
   It returns `{"id":"<tunnel uuid>"}`. Within a few seconds the daemon's `lifecycle` event lists the tunnel with its public address.
-  - Bedrock: `tunnel_type: "minecraft-bedrock"`, `port_type: "udp"`. Not tested yet; that's Bedrock crossplay (Step 7).
+  - Bedrock: `tunnel_type: "minecraft-bedrock"`, `port_type: "udp"`. Not tested yet; that's Bedrock crossplay (Step 8).
   - Also available: `/tunnels/list`, `/tunnels/delete {tunnel_id}`, `/tunnels/update`, `/tunnels/enable`.
 - **Gotcha:** `/tunnels/create` fails with `AgentVersionTooOld` until `playitd` has connected at least once. The app has to start the daemon first, then create tunnels.
 - **Address format:** Minecraft Java tunnels get a hostname like `something.tun.ply.gg` **without a port** (playit publishes an SRV record), so players only paste the hostname.

@@ -1,6 +1,6 @@
 # Compile check on every push / PR: makes sure the app keeps building on
 # Windows, macOS and Linux even though day-to-day testing happens on Windows.
-# It does not produce installers (that's Step 6 in docs/PLAN.md).
+# It does not produce installers (that's Step 7 in docs/PLAN.md).
 name: Check
 
 on:
@@ -66,7 +66,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       # Tauri refuses to build if a sidecar file is missing. The real macOS and
-      # Linux playitd binaries come in Step 6; until then an empty placeholder
+      # Linux playitd binaries come in Step 7; until then an empty placeholder
       # is enough to compile.
       - name: Placeholder playit agent (macOS / Linux)
         if: runner.os != 'Windows'

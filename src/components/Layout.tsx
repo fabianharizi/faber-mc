@@ -53,7 +53,7 @@ export default function Layout() {
           <RailItem to="/servers" icon={ServerIcon} label="Servers" />
           <RailItem to="/settings" icon={SettingsIcon} label="Settings" />
           <div className="flex-1" />
-          {/* The update button (Step 6) goes here. */}
+          {/* The update button (Step 7) goes here. */}
           <div className="size-13" aria-hidden />
         </nav>
         <main className="min-w-0 flex-1 overflow-y-auto">

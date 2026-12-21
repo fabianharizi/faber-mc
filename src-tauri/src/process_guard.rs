@@ -7,7 +7,7 @@
 //! - **Linux:** each server asks the kernel to send it SIGTERM when its parent
 //!   dies (`PR_SET_PDEATHSIG`). Java treats SIGTERM like `stop`, so the
 //!   world is even saved.
-//! - **macOS:** no equivalent built in; handled in Step 6 together with the
+//! - **macOS:** no equivalent built in; handled in Step 7 together with the
 //!   rest of the macOS work.
 //!
 //! On a normal quit the app stops servers properly (see `ServerManager::stop_all`);
@@ -106,7 +106,7 @@ mod imp {
 mod imp {
     use tokio::process::{Child, Command};
 
-    // TODO(Step 6): macOS has no parent-death signal; needs a small watchdog.
+    // TODO(Step 7): macOS has no parent-death signal; needs a small watchdog.
     pub fn configure(_cmd: &mut Command) {}
     pub fn attach(_child: &Child) {}
 }
