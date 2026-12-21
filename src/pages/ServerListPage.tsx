@@ -1,13 +1,15 @@
 // App home: the "last played" server as a big banner, then every server as
 // a tile. Design: docs/design/screens/01-server-list.png.
+import { useState } from "react";
 import { Link } from "react-router";
-import { CheckIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, DownloadIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddressLabel } from "@/components/AddressBar";
 import { useShareInfo } from "@/components/sharing/shareInfo";
 import Banner from "@/components/Banner";
 import ErrorState from "@/components/ErrorState";
+import ImportServerDialog from "@/components/ImportServerDialog";
 import StatusDot from "@/components/StatusDot";
 import { useRuntime, useServers } from "@/api/queries";
 import { platformName, type RuntimeInfo, type ServerConfig } from "@/api/servers";
@@ -110,17 +112,26 @@ function ServerTile({ server }: { server: ServerConfig }) {
 }
 
 function NewServerButton() {
+  const [importing, setImporting] = useState(false);
   return (
-    <Button variant="secondary" size="lg" className="h-9 px-3.5 font-bold" asChild>
-      <Link to="/servers/new">
-        <PlusIcon className="size-3.5" strokeWidth={3} />
-        New server
-      </Link>
-    </Button>
+    <div className="flex gap-2">
+      <Button variant="outline" size="lg" className="h-9 px-3.5" onClick={() => setImporting(true)}>
+        <DownloadIcon className="size-3.5" strokeWidth={3} />
+        Import
+      </Button>
+      <Button variant="secondary" size="lg" className="h-9 px-3.5 font-bold" asChild>
+        <Link to="/servers/new">
+          <PlusIcon className="size-3.5" strokeWidth={3} />
+          New server
+        </Link>
+      </Button>
+      <ImportServerDialog open={importing} onOpenChange={setImporting} />
+    </div>
   );
 }
 
 function Welcome() {
+  const [importing, setImporting] = useState(false);
   return (
     <div className="mx-auto flex max-w-md flex-col items-center px-8 py-24 text-center">
       <img src={SERVER_ICONS.grass} alt="" className="pixelated size-20" />
@@ -132,6 +143,14 @@ function Welcome() {
       <Button variant="green" size="play" asChild>
         <Link to="/servers/new">Create a server</Link>
       </Button>
+      <Button
+        variant="link"
+        className="text-muted-foreground mt-4"
+        onClick={() => setImporting(true)}
+      >
+        Or import a server you already have
+      </Button>
+      <ImportServerDialog open={importing} onOpenChange={setImporting} />
     </div>
   );
 }

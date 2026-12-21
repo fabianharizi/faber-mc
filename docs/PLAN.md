@@ -269,7 +269,13 @@ The last two server tabs, so a server can be more than one vanilla world.
 - Add your own files with a button or by dropping them on the window. Each is checked to be the right kind first (a Fabric mod and not a Forge one, a plugin, a data pack and not a resource pack).
 - Installed list: Modrinth recognizes files by their SHA-1 for the name, icon and version, and says when there's an update. Turn add-ons off or on, update them one by one or all together, and remove them.
 
-**Done when:** an owner can bring their singleplayer world onto the server, add a few mods or plugins from the app, and keep them updated.
+### 6.3 Importing a server
+
+- "Import" next to "New server": choose an existing server's folder, or the `.zip` a hosting company exports.
+- Faber reads the server type and Minecraft version from its files and shows its worlds and mods or plugins; the owner confirms or corrects them.
+- The files are copied into a new server; the original isn't touched. Faber installs its own server jar on the first start.
+
+**Done when:** an owner can bring their singleplayer world or their existing server into Faber, add a few mods or plugins from the app, and keep them updated.
 
 ✅
 
@@ -281,6 +287,8 @@ The last two server tabs, so a server can be more than one vanilla world.
 - A running server keeps its add-on files open (Windows won't rename or delete them), so turning off, updating and removing wait for a stop. Installing works anytime and loads on the next start.
 - New worlds are made by Minecraft itself on the next start: Faber sets `level-name`, `level-seed` and `level-type` (`default`, `flat`, `largeBiomes`, `amplified`, which old and new versions both accept).
 - Imports are built in a hidden folder first and renamed into place, so a failed import leaves nothing behind. Zip imports take the folder with the shallowest `level.dat` and refuse paths that would land outside it.
+- An imported server's type comes from its files (`bukkit.yml`/`plugins` → Paper, `.fabric`/`mods` → Fabric), its version from the log line "Starting minecraft server version …", Paper's `version_history.json` or a jar's name. Forge and NeoForge servers are refused with a plain reason.
+- Importing leaves out what the server software makes by itself (old jars, `libraries`, `versions`, `cache`, `.fabric`) and `session.lock`. A `.zip` is unpacked into `<app-data>/imports/` first, so importing it is a move, and it's removed on cancel.
 - The `.zip` picker is Tauri's dialog plugin, called from Rust, so the web page needs no extra permission.
 
 ---
@@ -331,6 +339,5 @@ The last two server tabs, so a server can be more than one vanilla world.
 2. Forge / NeoForge providers using their installers in headless mode.
 3. Resource stats: CPU and RAM per server, plus TPS from the logs.
 4. Scheduled restarts.
-5. Import an existing server folder.
-6. A custom frp relay provider.
-7. Velocity proxy networks.
+5. A custom frp relay provider.
+6. Velocity proxy networks.

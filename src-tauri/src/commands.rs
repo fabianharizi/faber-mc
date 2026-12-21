@@ -17,7 +17,7 @@ use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
 use crate::{
     addons, backups, fabric, install, java, logs, mojang, paper, players, playit, port_forward,
-    properties, system, worlds,
+    properties, server_import, system, worlds,
 };
 
 /// An error the user can fix, shown as is.
@@ -109,6 +109,88 @@ pub async fn create_server(
     Ok(store
         .update(&config.id, |c| c.first_start_commands = commands)
         .await?)
+}
+
+// ---- Importing a server ---------------------------------------------------
+
+/// Ask for an existing server's folder (or `.zip`, unpacked first) and say
+/// what's in it. `None` if the user cancelled.
+#[tauri::command]
+pub async fn pick_server_to_import(
+    app: AppHandle,
+    zip: bool,
+) -> CommandResult<Option<server_import::Inspection>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let dialog = app.dialog().file();
+    if zip {
+        dialog
+            .set_title("Choose your server's .zip")
+            .add_filter("Server", &["zip"])
+            .pick_file(move |f| {
+                let _ = tx.send(f);
+            });
+    } else {
+        dialog
+            .set_title("Choose your server's folder")
+            .pick_folder(move |f| {
+                let _ = tx.send(f);
+            });
+    }
+    let Some(picked) = rx.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let mut path = picked.into_path().map_err(anyhow::Error::from)?;
+    let data_dir = app.path().app_data_dir().map_err(anyhow::Error::from)?;
+    if path.starts_with(data_dir.join("servers")) {
+        return Err(invalid("this server is already in Faber"));
+    }
+    if zip {
+        path = server_import::unpack(&data_dir, &path)
+            .await
+            .map_err(|e| invalid(format!("{e:#}")))?;
+    }
+    match server_import::inspect(&path).await {
+        Ok(found) => Ok(Some(found)),
+        Err(e) => {
+            server_import::discard(&data_dir, &path).await;
+            Err(invalid(format!("{e:#}")))
+        }
+    }
+}
+
+/// Make a new server from an inspected folder. The original isn't changed
+/// (an unpacked `.zip` is moved, then cleaned up).
+#[tauri::command]
+pub async fn import_server(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    source: String,
+    server: NewServer,
+) -> CommandResult<ServerConfig> {
+    let source = std::path::PathBuf::from(source);
+    let data_dir = app.path().app_data_dir().map_err(anyhow::Error::from)?;
+    if source.starts_with(data_dir.join("servers")) {
+        return Err(invalid("this server is already in Faber"));
+    }
+    let moving = source.starts_with(server_import::staging_root(&data_dir));
+    let config = store.create(server).await?;
+    let dir = store.server_dir(&config.id)?;
+    if let Err(e) = server_import::copy_server(&source, &dir, moving).await {
+        let _ = store.delete(&config.id).await;
+        return Err(invalid(format!("couldn't copy the server: {e:#}")));
+    }
+    server_import::discard(&data_dir, &source).await;
+    crate::tray::refresh(&app);
+    Ok(config)
+}
+
+/// The user closed the import without importing: remove an unpacked `.zip`.
+#[tauri::command]
+pub async fn discard_import(app: AppHandle, source: String) -> CommandResult<()> {
+    let data_dir = app.path().app_data_dir().map_err(anyhow::Error::from)?;
+    server_import::discard(&data_dir, std::path::Path::new(&source)).await;
+    Ok(())
 }
 
 /// Minecraft (Java) usernames: 3–16 of `A-Z a-z 0-9 _`.

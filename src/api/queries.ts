@@ -118,6 +118,15 @@ export function useCreateServer() {
   });
 }
 
+export function useImportServer() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ source, server }: { source: string; server: NewServer }) =>
+      api.importServer(source, server),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.servers }),
+  });
+}
+
 export function useRenameServer() {
   const client = useQueryClient();
   return useMutation({

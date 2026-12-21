@@ -23,6 +23,7 @@ mod playit;
 mod port_forward;
 mod process_guard;
 mod properties;
+mod server_import;
 mod settings;
 mod sharing;
 mod store;
@@ -172,6 +173,9 @@ pub fn run() {
             commands::remove_addon,
             commands::update_addon,
             commands::add_addon_files,
+            commands::pick_server_to_import,
+            commands::import_server,
+            commands::discard_import,
             commands::list_worlds,
             commands::set_active_world,
             commands::create_world,

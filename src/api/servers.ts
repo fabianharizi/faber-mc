@@ -176,6 +176,23 @@ export type NewServer = {
   sharing?: Sharing;
 };
 
+/** What Faber found in a server folder picked for import. */
+export type ImportInspection = {
+  /** The server's folder; what gets copied. */
+  source: string;
+  /** The folder's name, as a starting point for the server's name. */
+  name: string;
+  /** Null when it can't be told. */
+  platform: Platform | null;
+  mcVersion: string | null;
+  worlds: string[];
+  /** Mods or plugins in it. */
+  addons: number;
+  sizeBytes: number;
+  /** Why it can't be imported, if it can't. */
+  problem: string | null;
+};
+
 /** What the create wizard sets up besides server.json (see `ServerSetup` in commands.rs). */
 export type ServerSetup = {
   properties: Property[];
@@ -313,6 +330,14 @@ export type JavaRuntime = {
 export const api = {
   listServers: () => invoke<ServerConfig[]>("list_servers"),
   getServer: (id: string) => invoke<ServerConfig>("get_server", { id }),
+  /** Opens a folder (or .zip) picker; null if the user cancelled. */
+  pickServerToImport: (zip: boolean) =>
+    invoke<ImportInspection | null>("pick_server_to_import", { zip }),
+  /** Copies the files into a new server; the original isn't changed. */
+  importServer: (source: string, server: NewServer) =>
+    invoke<ServerConfig>("import_server", { source, server }),
+  /** Removes an unpacked .zip that wasn't imported. */
+  discardImport: (source: string) => invoke<void>("discard_import", { source }),
   createServer: (server: NewServer, setup?: ServerSetup) =>
     invoke<ServerConfig>("create_server", { server, setup }),
   /** server-icon.png as bytes, or null if the server has none. */
