@@ -1,4 +1,5 @@
-// Pick (or change) how friends connect to a server.
+// Pick (or change) how friends connect to a server. The options scroll on
+// small windows; Cancel and Save stay at the bottom.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,7 @@ export default function ChangeSharingDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-xl">
         <ChangeSharingForm
           server={server}
           onClose={() => onOpenChange(false)}
@@ -72,7 +73,10 @@ function ChangeSharingForm({
         <DialogTitle>How should friends connect?</DialogTitle>
         <DialogDescription>You can change this any time.</DialogDescription>
       </DialogHeader>
-      <SharingOptions value={choice} onChange={setChoice} />
+      {/* Only the options scroll; the buttons stay in view. */}
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5">
+        <SharingOptions value={choice} onChange={setChoice} />
+      </div>
       {setSharing.error && (
         <p className="text-destructive text-sm">{errorMessage(setSharing.error)}</p>
       )}
