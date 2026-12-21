@@ -41,7 +41,7 @@ If the workflow fails, fix the problem, then move the tag to the new commit and 
 ## Before the first public release
 
 - [x] Choose a license and add a `LICENSE` file (GPL-3.0).
-- [ ] Make the repository public.
-- [ ] Add the signing key secret above.
-- [ ] Add screenshots to the README.
+- [x] Make the repository public.
+- [x] Add the signing key secret above.
+- [x] Add screenshots to the README.
 - [ ] Test the installers on a real Windows, macOS and Linux machine (see PLAN.md, Step 7).

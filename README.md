@@ -1,8 +1,14 @@
-# Faber
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" alt="Faber logo" width="112">
+</p>
 
-Host Minecraft servers for your friends, without the command line.
+<h1 align="center">Faber</h1>
+
+<p align="center">Host Minecraft servers for your friends, without the command line.</p>
 
 Faber is a desktop app for Windows, macOS and Linux. Pick a name and a Minecraft version, and it downloads everything it needs (Java included), runs the server, and gives you an address to send your friends.
+
+<img src="docs/screenshots/server-list.png" alt="Faber's server list, with one server running and two stopped" width="800">
 
 - **Vanilla, Paper or Fabric**, any recent Minecraft version, several servers side by side.
 - **Sharing made simple:** through playit.gg (works on any network, keeps your home address private), port forwarding, or just your local network.
@@ -10,6 +16,14 @@ Faber is a desktop app for Windows, macOS and Linux. Pick a name and a Minecraft
 - **Worlds:** bring in your singleplayer worlds, start new ones, download them as a .zip.
 - **Looking after it:** a whitelist and operators without commands, backups you can restore, logs that explain crashes in plain words, and automatic restarts.
 - **Bring what you have:** import a server you already run, from its folder or a hosting company's .zip.
+
+| Create a server in four steps                                                                                                                       | Choose how friends connect                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/create-server.png" alt="The first step of creating a server: name, icon, banner, Minecraft version and server software"> | <img src="docs/screenshots/sharing.png" alt="Choosing between a playit.gg tunnel, port forwarding and local network only"> |
+| **Everything about a server on one page**                                                                                                           | **A live console with common commands**                                                                                    |
+| <img src="docs/screenshots/server.png" alt="A running server's page: players, uptime, memory and recent activity">                                  | <img src="docs/screenshots/console.png" alt="The server console with live output and buttons for common commands">         |
+| **Plugins and mods from Modrinth**                                                                                                                  |                                                                                                                            |
+| <img src="docs/screenshots/plugins.png" alt="Browsing Modrinth for plugins that fit the server's Minecraft version">                                |                                                                                                                            |
 
 Faber isn't an official Minecraft product, and isn't approved by or associated with Mojang or Microsoft.
 

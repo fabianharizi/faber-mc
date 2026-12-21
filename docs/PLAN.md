@@ -319,8 +319,8 @@ Items marked ✅ are built; the rest need a real machine, an account or a decisi
   - ✅ A pass over the first run: lists that fail to load offer a retry, and a failed connection says to check the internet instead of showing technical text.
 - ✅ **License:** GPL-3.0 (`LICENSE`). Copies of Faber that are shared must stay open source; as the only copyright holder, Faber can still be offered under other terms later.
 - ✅ **App basics:** a log file in the app's log folder (warnings, crashes, errors from the window), an "Export logs" button, and a Licenses dialog (third-party notices made at build time, including playit's BSD-2 license).
-- **Docs:** ✅ a README and a troubleshooting page; screenshots still to add.
-- **Before the first release:** make the repository public, add the signing key secrets, add screenshots.
+- ✅ **Docs:** a README with screenshots, and a troubleshooting page.
+- ✅ **First release:** the repository is public, the signing key is a CI secret, and the workflow built and signed v0.1.0.
 
 **Done when:** a non-technical tester on each OS can download the app, install it and host a shared server using only the README.
 
