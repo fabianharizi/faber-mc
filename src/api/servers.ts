@@ -62,6 +62,25 @@ export type PlayitView = {
   tunnelErrors: Record<string, string>;
 };
 
+/** Port forwarding for one running server (see `ForwardView` in port_forward.rs). */
+export type ForwardView = {
+  /** "open": the router opened the port (UPnP). "manual": set it up by hand.
+   *  "blocked": can't work on this network (CGNAT). */
+  phase: "checking" | "open" | "manual" | "blocked" | "error";
+  publicIp: string | null;
+  localIp: string | null;
+  /** The router's outside address, when it isn't a public one. */
+  routerIp: string | null;
+  detail: string | null;
+};
+
+export type PortForwardView = {
+  /** By server id; only running servers that use port forwarding. */
+  servers: Record<string, ForwardView>;
+  /** The last public IP seen, so the address shows while servers are stopped. */
+  lastPublicIp: string | null;
+};
+
 export type InstallInfo = {
   mcVersion: string;
   /** The Java version it runs on. */
@@ -194,6 +213,13 @@ export const api = {
   playitConnect: () => invoke<string>("playit_connect"),
   playitCancelConnect: () => invoke<void>("playit_cancel_connect"),
   playitDisconnect: () => invoke<void>("playit_disconnect"),
+  portForwardStatus: () => invoke<PortForwardView>("port_forward_status"),
+  portForwardRetry: (id: string) => invoke<void>("port_forward_retry", { id }),
+  /** Asks mcsrvstat.us whether the server answers from the internet. */
+  checkReachable: (address: string) => invoke<boolean>("check_reachable", { address }),
+  /** Whether Faber's Windows Firewall rule exists; null on macOS/Linux. */
+  firewallStatus: (port: number) => invoke<boolean | null>("firewall_status", { port }),
+  allowFirewall: (port: number) => invoke<void>("allow_firewall", { port }),
   renameServer: (id: string, name: string) => invoke<ServerConfig>("rename_server", { id, name }),
   deleteServer: (id: string) => invoke<void>("delete_server", { id }),
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),

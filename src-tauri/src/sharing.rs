@@ -1,5 +1,5 @@
 //! Helpers for sharing a server outside playit.gg: the computer's address on
-//! the local network. (Port forwarding with UPnP comes next.)
+//! the local network. Port forwarding is in port_forward.rs.
 
 use std::net::{IpAddr, UdpSocket};
 

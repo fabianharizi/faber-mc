@@ -25,6 +25,9 @@ export const keys = {
   /** Kept fresh by `playit-update` events. */
   playit: ["playit"] as const,
   lanAddress: ["lanAddress"] as const,
+  /** Kept fresh by `port-forward-update` events. */
+  portForward: ["portForward"] as const,
+  firewall: (port: number) => ["firewall", port] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
   runtimes: ["runtimes"] as const,
 };
@@ -186,6 +189,18 @@ export function usePlayit() {
 export function useLanAddress() {
   // The network can change (Wi-Fi to cable); check again now and then.
   return useQuery({ queryKey: keys.lanAddress, queryFn: api.lanAddress, staleTime: 60_000 });
+}
+
+export function usePortForward() {
+  return useQuery({
+    queryKey: keys.portForward,
+    queryFn: api.portForwardStatus,
+    staleTime: Infinity,
+  });
+}
+
+export function useFirewallStatus(port: number) {
+  return useQuery({ queryKey: keys.firewall(port), queryFn: () => api.firewallStatus(port) });
 }
 
 export function useSetSharing() {

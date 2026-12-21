@@ -8,6 +8,7 @@ import {
   type InstallProgress,
   type LogLine,
   type PlayitView,
+  type PortForwardView,
   type RuntimeInfo,
 } from "./servers";
 
@@ -39,6 +40,9 @@ export function useRuntimeEvents() {
   });
   useTauriEvent<PlayitView>("playit-update", (view) => {
     client.setQueryData(keys.playit, view);
+  });
+  useTauriEvent<PortForwardView>("port-forward-update", (view) => {
+    client.setQueryData(keys.portForward, view);
   });
   // The backend changed a server.json by itself (e.g. saved a tunnel address).
   useTauriEvent<null>("servers-changed", () => {

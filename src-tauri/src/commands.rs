@@ -15,7 +15,7 @@ use crate::manager::{Launch, RuntimeInfo, ServerManager};
 use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
-use crate::{fabric, install, java, mojang, paper, playit, properties, system};
+use crate::{fabric, install, java, mojang, paper, playit, port_forward, properties, system};
 
 /// An error the user can fix, shown as is.
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -189,7 +189,38 @@ pub async fn set_sharing(
 ) -> CommandResult<ServerConfig> {
     let config = store.update(&id, |c| c.sharing = Some(sharing)).await?;
     playit::reconcile(&app);
+    port_forward::reconcile(&app);
     Ok(config)
+}
+
+/// Port forwarding for the running servers that use it, by server id.
+#[tauri::command]
+pub fn port_forward_status(app: AppHandle) -> port_forward::PortForwardView {
+    port_forward::current_view(&app)
+}
+
+/// Ask the router again ("Check again").
+#[tauri::command]
+pub fn port_forward_retry(app: AppHandle, id: String) {
+    port_forward::retry(&app, &id);
+}
+
+/// Can players on the internet reach `address`? Asks mcsrvstat.us; the UI
+/// only calls this when the user clicks the button.
+#[tauri::command]
+pub async fn check_reachable(address: String) -> CommandResult<bool> {
+    Ok(port_forward::reachable(&address).await?)
+}
+
+/// Whether Faber added a Windows Firewall rule for the port (null elsewhere).
+#[tauri::command]
+pub async fn firewall_status(port: u16) -> Option<bool> {
+    port_forward::firewall_allowed(port).await
+}
+
+#[tauri::command]
+pub async fn allow_firewall(port: u16) -> CommandResult<()> {
+    Ok(port_forward::allow_through_firewall(port).await?)
 }
 
 /// This computer's address on the local network, like `192.168.1.23`.
@@ -511,6 +542,7 @@ pub async fn quit_app(
     quitting.0.store(true, Ordering::SeqCst);
     manager.stop_all(&app).await;
     playit::stop(&app).await;
+    crate::port_forward::close_all(&app).await;
     app.exit(0);
     Ok(())
 }

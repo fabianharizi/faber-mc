@@ -1,7 +1,7 @@
 // What the address bar shows for a server: the address friends use and how
 // sharing is doing, worked out from the server's sharing method, the
-// playit.gg state and the LAN address.
-import { useLanAddress, usePlayit, useRuntime } from "@/api/queries";
+// playit.gg state, port forwarding and the LAN address.
+import { useLanAddress, usePlayit, usePortForward, useRuntime } from "@/api/queries";
 import { isActive, type ServerConfig } from "@/api/servers";
 import { sharingName } from "./methods";
 
@@ -16,6 +16,8 @@ export type ShareInfo = {
   status: string;
   /** The main button: copy the address, or a step that's still needed. */
   action: "copy" | "share" | "connectPlayit";
+  /** Port forwarding: show the "Setup" help next to the status. */
+  help?: boolean;
 };
 
 const DEFAULT_PORT = 25565;
@@ -28,6 +30,7 @@ export function useShareInfo(server: ServerConfig): ShareInfo {
   const runtime = useRuntime(server.id);
   const playit = usePlayit();
   const lan = useLanAddress();
+  const forwards = usePortForward();
   const active = isActive(runtime.status);
   const local = `localhost:${server.port}`;
 
@@ -52,14 +55,37 @@ export function useShareInfo(server: ServerConfig): ShareInfo {
       };
     }
 
-    case "portForward":
-      return {
-        label: `Join from this computer · ${sharingName("portForward")}`,
-        address: local,
-        tone: "off",
-        status: "Port forwarding is coming soon",
-        action: "copy",
+    case "portForward": {
+      const label = `Friends join with · ${sharingName("portForward")}`;
+      const forward = forwards.data?.servers[server.id];
+      const ip = forward?.publicIp ?? forwards.data?.lastPublicIp;
+      const base = {
+        label,
+        address: ip ? withPort(ip, server.port) : null,
+        action: "copy" as const,
+        help: true,
       };
+      if (!active || !forward) {
+        return { ...base, tone: "off", status: "Opens on your router when the server starts" };
+      }
+      switch (forward.phase) {
+        case "checking":
+          return { ...base, tone: "busy", status: "Opening the port on your router…" };
+        case "open":
+          return { ...base, tone: "good", status: "Port open on your router" };
+        case "manual":
+          return { ...base, tone: "warn", status: "Forward the port on your router by hand" };
+        case "blocked":
+          return {
+            ...base,
+            address: null,
+            tone: "warn",
+            status: "Your network can't accept players from outside. Use playit.gg instead.",
+          };
+        default: // "error"
+          return { ...base, tone: "warn", status: forward.detail ?? "Couldn't open the port" };
+      }
+    }
 
     case "playit": {
       const label = `Friends join with · ${sharingName("playit")}`;

@@ -16,6 +16,7 @@ mod manager;
 mod mojang;
 mod paper;
 mod playit;
+mod port_forward;
 mod process_guard;
 mod properties;
 mod settings;
@@ -45,6 +46,7 @@ pub(crate) fn request_quit(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         playit::stop(&app).await;
+        port_forward::close_all(&app).await;
         app.exit(0);
     });
 }
@@ -57,6 +59,7 @@ pub fn run() {
         .manage(manager::ServerManager::default())
         .manage(commands::Quitting::default())
         .manage(playit::PlayitState::default())
+        .manage(port_forward::PortForwardState::default())
         // `setup` runs once at startup, when the app's data folder is known.
         .setup(|app| {
             let servers_dir = app.path().app_data_dir()?.join("servers");
@@ -126,6 +129,11 @@ pub fn run() {
             commands::playit_connect,
             commands::playit_cancel_connect,
             commands::playit_disconnect,
+            commands::port_forward_status,
+            commands::port_forward_retry,
+            commands::check_reachable,
+            commands::firewall_status,
+            commands::allow_firewall,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
