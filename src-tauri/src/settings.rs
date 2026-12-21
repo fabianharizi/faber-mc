@@ -22,6 +22,8 @@ pub struct AppSettings {
     pub default_memory_mb: u32,
     /// Back up a server's world before switching its Minecraft version.
     pub backup_before_update: bool,
+    /// Install app updates by itself when Faber opens.
+    pub auto_update: bool,
 }
 
 impl Default for AppSettings {
@@ -31,6 +33,7 @@ impl Default for AppSettings {
             tray_notice_shown: false,
             default_memory_mb: 4096,
             backup_before_update: true,
+            auto_update: true,
         }
     }
 }

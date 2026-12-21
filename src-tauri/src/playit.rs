@@ -395,7 +395,7 @@ pub async fn disconnect(app: &AppHandle) -> Result<()> {
         if let (Some(secret), Some(id)) = (&secret, &server.playit_tunnel_id)
             && let Err(e) = delete_tunnel(secret, id).await
         {
-            eprintln!(
+            log::warn!(
                 "playit: could not delete the tunnel of {}: {e:#}",
                 server.id
             );
@@ -431,7 +431,7 @@ pub fn reconcile(app: &AppHandle) {
         let state = app.state::<PlayitState>();
         let _guard = state.reconciling.lock().await;
         if let Err(e) = reconcile_now(&app).await {
-            eprintln!("playit: {e:#}");
+            log::warn!("playit: {e:#}");
         }
     });
 }
@@ -747,7 +747,7 @@ async fn start(app: &AppHandle) -> Result<()> {
                 continue;
             };
             if let Err(e) = handle_message(&app_for_reader, &stdin, &msg).await {
-                eprintln!("playit: {e:#}");
+                log::warn!("playit: {e:#}");
             }
         }
     });

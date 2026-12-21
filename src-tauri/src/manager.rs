@@ -426,6 +426,7 @@ impl ServerManager {
         if !crashed {
             server.status = Status::Stopped;
             server.record("Server stopped");
+            log::info!("server {id} stopped");
         } else {
             server.status = Status::Crashed;
             server.record("Server crashed");
@@ -443,6 +444,10 @@ impl ServerManager {
                     Err(e) => format!("lost track of the server process: {e}"),
                 });
             }
+            log::error!(
+                "server {id} crashed: {}",
+                server.last_error.as_deref().unwrap_or("no reason found")
+            );
         }
         server.stdin = None;
         server.kill = None;
@@ -549,7 +554,7 @@ impl ServerManager {
             // They only need to run once: forget them.
             let store = app.state::<ServerStore>();
             if let Err(e) = store.update(id, |c| c.first_start_commands.clear()).await {
-                eprintln!("could not clear the first-start commands of {id}: {e:#}");
+                log::warn!("could not clear the first-start commands of {id}: {e:#}");
             }
         }
     }

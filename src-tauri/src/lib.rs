@@ -29,6 +29,7 @@ mod sharing;
 mod store;
 mod system;
 mod tray;
+mod updater;
 mod worlds;
 
 use std::sync::atomic::Ordering;
@@ -57,9 +58,67 @@ pub(crate) fn request_quit(app: &AppHandle) {
     });
 }
 
+/// Passed when the OS starts Faber at login: open in the tray, not a window.
+const BACKGROUND_ARG: &str = "--background";
+
+/// Start the servers set to "Start when Faber opens" (installed ones whose
+/// EULA was accepted; the others need the user first).
+fn start_servers_on_launch(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let store = app.state::<store::ServerStore>();
+        let manager = app.state::<manager::ServerManager>();
+        for server in store.list().await.unwrap_or_default() {
+            if !(server.start_with_app && server.eula_accepted && server.installed().is_some()) {
+                continue;
+            }
+            if let Err(e) = commands::start(&app, &store, &manager, &server.id).await {
+                log::warn!("could not start {} on launch: {}", server.id, e.message);
+            }
+        }
+    });
+}
+
+/// Warnings and errors (and panics) go to `faber.log` in the app's log
+/// folder, which "Export logs" in Settings collects; in development they're
+/// printed too. Two older files are kept, 2 MB each.
+fn logging() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+    std::panic::set_hook({
+        let default = std::panic::take_hook();
+        Box::new(move |info| {
+            log::error!("panic: {info}");
+            default(info);
+        })
+    });
+    tauri_plugin_log::Builder::new()
+        .clear_targets()
+        .target(Target::new(TargetKind::LogDir {
+            file_name: Some("faber".into()),
+        }))
+        .target(Target::new(TargetKind::Stdout))
+        .level(log::LevelFilter::Info)
+        // Libraries only say something when it matters.
+        .level_for("reqwest", log::LevelFilter::Warn)
+        .level_for("hyper_util", log::LevelFilter::Warn)
+        .max_file_size(2_000_000)
+        .rotation_strategy(RotationStrategy::KeepSome(2))
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // First: a second launch (say, from the Start menu while Faber is
+        // already in the tray) shows the running app instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_window(app);
+        }))
+        .plugin(logging())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![BACKGROUND_ARG]),
+        ))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -68,6 +127,7 @@ pub fn run() {
         .manage(playit::PlayitState::default())
         .manage(port_forward::PortForwardState::default())
         .manage(backups::BackupState::default())
+        .manage(updater::UpdateState::default())
         // `setup` runs once at startup, when the app's data folder is known.
         .setup(|app| {
             let servers_dir = app.path().app_data_dir()?.join("servers");
@@ -75,6 +135,13 @@ pub fn run() {
             let settings_path = app.path().app_data_dir()?.join("settings.json");
             app.manage(settings::SettingsStore::load(settings_path));
             tray::create(app)?;
+            // The window starts hidden (tauri.conf.json): shown now, unless
+            // the OS started Faber at login, where it stays in the tray.
+            if !std::env::args().any(|a| a == BACKGROUND_ARG) {
+                tray::show_window(app.handle());
+            }
+            // A pending update installs first (if the user lets it).
+            updater::on_launch(app.handle().clone(), start_servers_on_launch);
             // Automatic restarts after a crash (see `manager::RESTART_EVENT`).
             let handle = app.handle().clone();
             app.listen_any(manager::RESTART_EVENT, move |event| {
@@ -86,7 +153,7 @@ pub fn run() {
                     let store = app.state::<store::ServerStore>();
                     let manager = app.state::<manager::ServerManager>();
                     if let Err(e) = commands::start(&app, &store, &manager, &id).await {
-                        eprintln!("could not restart {id}: {}", e.message);
+                        log::warn!("could not restart {id}: {}", e.message);
                     }
                 });
             });
@@ -159,6 +226,9 @@ pub fn run() {
             commands::allow_firewall,
             commands::get_players,
             commands::set_auto_restart,
+            commands::set_start_with_app,
+            commands::autostart_enabled,
+            commands::set_autostart,
             commands::list_log_files,
             commands::read_log_file,
             commands::list_backups,
@@ -176,6 +246,10 @@ pub fn run() {
             commands::pick_server_to_import,
             commands::import_server,
             commands::discard_import,
+            commands::export_logs,
+            commands::update_status,
+            commands::check_for_update,
+            commands::install_update,
             commands::list_worlds,
             commands::set_active_world,
             commands::create_world,

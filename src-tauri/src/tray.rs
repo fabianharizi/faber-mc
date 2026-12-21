@@ -56,7 +56,7 @@ pub fn update_icon(app: &AppHandle) {
                 SHOWN_ICON.store(id, Ordering::Relaxed);
             }
         }
-        Err(e) => eprintln!("tray: could not load the icon: {e}"),
+        Err(e) => log::warn!("tray: could not load the icon: {e}"),
     }
 }
 
@@ -93,7 +93,7 @@ pub fn notify_hidden_once(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = app.state::<SettingsStore>().set(settings).await {
-            eprintln!("could not save settings: {e:#}");
+            log::warn!("could not save settings: {e:#}");
         }
     });
 }
@@ -131,7 +131,7 @@ pub fn refresh(app: &AppHandle) {
         let servers = match app.state::<ServerStore>().list().await {
             Ok(servers) => servers,
             Err(e) => {
-                eprintln!("tray: could not list servers: {e:#}");
+                log::warn!("tray: could not list servers: {e:#}");
                 return;
             }
         };
@@ -149,7 +149,7 @@ pub fn refresh(app: &AppHandle) {
             Ok(menu) => {
                 let _ = tray.set_menu(Some(menu));
             }
-            Err(e) => eprintln!("tray: could not build the menu: {e}"),
+            Err(e) => log::warn!("tray: could not build the menu: {e}"),
         }
     });
 }

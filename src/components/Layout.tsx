@@ -3,6 +3,7 @@ import { ServerIcon, SettingsIcon, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import QuitDialog from "@/components/QuitDialog";
 import TitleBar from "@/components/TitleBar";
+import UpdateButton from "@/components/UpdateButton";
 import { useNavigateRequested, useRuntimeEvents } from "@/api/events";
 import { cn } from "@/lib/utils";
 
@@ -53,8 +54,7 @@ export default function Layout() {
           <RailItem to="/servers" icon={ServerIcon} label="Servers" />
           <RailItem to="/settings" icon={SettingsIcon} label="Settings" />
           <div className="flex-1" />
-          {/* The update button (Step 7) goes here. */}
-          <div className="size-13" aria-hidden />
+          <UpdateButton />
         </nav>
         <main className="min-w-0 flex-1 overflow-y-auto">
           <Outlet />

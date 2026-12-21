@@ -32,6 +32,8 @@ export type ServerConfig = {
   playitTunnelId: string | null;
   /** Start again by itself after a crash (with a limit). */
   autoRestart: boolean;
+  /** Start the server when Faber opens. */
+  startWithApp: boolean;
   /** Security notices the user closed ("whitelist", "cracked"). */
   dismissedNotices: string[];
 };
@@ -176,6 +178,9 @@ export type NewServer = {
   sharing?: Sharing;
 };
 
+/** A newer version of Faber. */
+export type UpdateInfo = { version: string; notes: string | null };
+
 /** What Faber found in a server folder picked for import. */
 export type ImportInspection = {
   /** The server's folder; what gets copied. */
@@ -221,6 +226,8 @@ export type AppSettings = {
   defaultMemoryMb: number;
   /** Back up the world before changing a server's Minecraft version. */
   backupBeforeUpdate: boolean;
+  /** Install app updates by themselves when Faber opens. */
+  autoUpdate: boolean;
 };
 
 export type LogFile = {
@@ -330,6 +337,13 @@ export type JavaRuntime = {
 export const api = {
   listServers: () => invoke<ServerConfig[]>("list_servers"),
   getServer: (id: string) => invoke<ServerConfig>("get_server", { id }),
+  /** The update the last check found, if any. */
+  updateStatus: () => invoke<UpdateInfo | null>("update_status"),
+  checkForUpdate: () => invoke<UpdateInfo | null>("check_for_update"),
+  /** Stops every server, installs the update and restarts Faber. */
+  installUpdate: () => invoke<void>("install_update"),
+  /** Zips the app's logs into the Downloads folder and shows it; returns its path. */
+  exportLogs: () => invoke<string>("export_logs"),
   /** Opens a folder (or .zip) picker; null if the user cancelled. */
   pickServerToImport: (zip: boolean) =>
     invoke<ImportInspection | null>("pick_server_to_import", { zip }),
@@ -360,6 +374,11 @@ export const api = {
   allowFirewall: (port: number) => invoke<void>("allow_firewall", { port }),
   setAutoRestart: (id: string, enabled: boolean) =>
     invoke<ServerConfig>("set_auto_restart", { id, enabled }),
+  setStartWithApp: (id: string, enabled: boolean) =>
+    invoke<ServerConfig>("set_start_with_app", { id, enabled }),
+  /** Whether the OS opens Faber at login (the OS keeps this setting). */
+  autostartEnabled: () => invoke<boolean>("autostart_enabled"),
+  setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
   listLogFiles: (id: string) => invoke<LogFile[]>("list_log_files", { id }),
   readLogFile: (id: string, path: string) => invoke<LogContent>("read_log_file", { id, path }),
   listBackups: (id: string) => invoke<Backup[]>("list_backups", { id }),

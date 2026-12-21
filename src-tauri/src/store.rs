@@ -92,6 +92,10 @@ pub struct ServerConfig {
     /// Start the server again by itself after a crash.
     #[serde(default)]
     pub auto_restart: bool,
+    /// Start the server when Faber opens (with "Start at login", when the
+    /// computer starts).
+    #[serde(default)]
+    pub start_with_app: bool,
     /// Security notices the user closed ("whitelist", "cracked").
     #[serde(default)]
     pub dismissed_notices: Vec<String>,
@@ -207,7 +211,7 @@ impl ServerStore {
             match read_config(&path).await {
                 Ok(config) => servers.push(config),
                 // One broken folder shouldn't hide all other servers.
-                Err(e) => eprintln!("skipping {}: {e:#}", path.display()),
+                Err(e) => log::warn!("skipping {}: {e:#}", path.display()),
             }
         }
         servers.sort_by_key(|s| s.created_at);
@@ -253,6 +257,7 @@ impl ServerStore {
             playit_tunnel_id: None,
             dismissed_notices: Vec::new(),
             auto_restart: false,
+            start_with_app: false,
             first_start_commands: Vec::new(),
         };
         let dir = self.dir(&config.id)?;

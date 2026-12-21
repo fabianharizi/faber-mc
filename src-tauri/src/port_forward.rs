@@ -123,7 +123,7 @@ pub fn reconcile(app: &AppHandle) {
         let state = app.state::<PortForwardState>();
         let _guard = state.reconciling.lock().await;
         if let Err(e) = reconcile_now(&app).await {
-            eprintln!("port forwarding: {e:#}");
+            log::warn!("port forwarding: {e:#}");
         }
     });
 }
@@ -211,7 +211,7 @@ async fn close(app: &AppHandle, id: &str) {
             .remove_port(PortMappingProtocol::TCP, mapping.port)
             .await
         {
-            eprintln!(
+            log::warn!(
                 "port forwarding: could not close port {}: {e}",
                 mapping.port
             );
@@ -308,7 +308,7 @@ async fn try_upnp(app: &AppHandle, server: &ServerConfig) -> Result<ForwardView>
                 if let Err(e) =
                     map(&gateway, port, target, LEASE.as_secs() as u32, &description).await
                 {
-                    eprintln!("port forwarding: could not renew port {port}: {e}");
+                    log::warn!("port forwarding: could not renew port {port}: {e}");
                 }
             }
         })

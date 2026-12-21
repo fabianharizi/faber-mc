@@ -2,10 +2,20 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router/dom";
+import { error as logError } from "@tauri-apps/plugin-log";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "@/router";
 import "./index.css";
+
+// Errors the page doesn't handle go to the app's log file (Settings →
+// About → Export logs), next to the backend's.
+window.addEventListener("error", (e) => {
+  void logError(`page: ${e.message} (${e.filename}:${e.lineno})`);
+});
+window.addEventListener("unhandledrejection", (e) => {
+  void logError(`page: unhandled ${String(e.reason)}`);
+});
 
 // Dark-only: shadcn components style themselves with `dark:` variants.
 document.documentElement.classList.add("dark");

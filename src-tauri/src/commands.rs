@@ -254,12 +254,12 @@ pub async fn delete_server(
     store.delete(&id).await?;
     crate::tray::refresh(&app);
     if let Err(e) = backups::delete_all(&app, &id).await {
-        eprintln!("could not delete the backups of {id}: {e:#}");
+        log::warn!("could not delete the backups of {id}: {e:#}");
     }
     // Free its playit.gg tunnel, so it doesn't use up one of the account's
     // tunnels. Best effort: the server is gone either way.
     if let Err(e) = playit::remove_tunnel(&app, &config).await {
-        eprintln!("could not remove the tunnel of {id}: {e:#}");
+        log::warn!("could not remove the tunnel of {id}: {e:#}");
     }
     Ok(())
 }
@@ -362,7 +362,7 @@ pub async fn set_whitelist_enabled(
     if manager.is_active(&id).await
         && let Err(e) = manager.send_command(&app, &id, command).await
     {
-        eprintln!("could not switch the whitelist of {id} live: {e:#}");
+        log::warn!("could not switch the whitelist of {id} live: {e:#}");
     }
     Ok(())
 }
@@ -791,6 +791,35 @@ pub async fn set_auto_restart(
     Ok(store.update(&id, |c| c.auto_restart = enabled).await?)
 }
 
+#[tauri::command]
+pub async fn set_start_with_app(
+    store: State<'_, ServerStore>,
+    id: String,
+    enabled: bool,
+) -> CommandResult<ServerConfig> {
+    Ok(store.update(&id, |c| c.start_with_app = enabled).await?)
+}
+
+/// Whether the OS opens Faber at login. The OS keeps this setting (a
+/// registry entry, a launch agent, an autostart file), not settings.json.
+#[tauri::command]
+pub fn autostart_enabled(app: AppHandle) -> CommandResult<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    Ok(app.autolaunch().is_enabled().map_err(anyhow::Error::from)?)
+}
+
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> CommandResult<()> {
+    use tauri_plugin_autostart::ManagerExt;
+    let launch = app.autolaunch();
+    let result = if enabled {
+        launch.enable()
+    } else {
+        launch.disable()
+    };
+    Ok(result.map_err(anyhow::Error::from)?)
+}
+
 /// Switch the server to another Minecraft version; the next start installs it.
 #[tauri::command]
 pub async fn change_version(
@@ -1141,6 +1170,103 @@ pub fn app_info(app: AppHandle) -> CommandResult<AppInfo> {
         data_dir: data_dir.display().to_string(),
         total_memory_mb: system::total_memory_mb(),
     })
+}
+
+// ---- Updates ------------------------------------------------------------
+
+/// The update found by the last check, if any.
+#[tauri::command]
+pub fn update_status(
+    state: State<'_, crate::updater::UpdateState>,
+) -> Option<crate::updater::UpdateInfo> {
+    state.get()
+}
+
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> CommandResult<Option<crate::updater::UpdateInfo>> {
+    crate::updater::check(&app)
+        .await
+        .map_err(|e| invalid(describe(&e)))
+}
+
+/// Stops every server, installs the update and restarts Faber.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> CommandResult<()> {
+    let result = crate::updater::install(&app).await;
+    // Still here: it failed, so Faber keeps running as before.
+    quitting_reset(&app);
+    result.map_err(|e| invalid(describe(&e)))
+}
+
+fn quitting_reset(app: &AppHandle) {
+    app.state::<Quitting>().0.store(false, Ordering::SeqCst);
+}
+
+/// Zip the app's log files and a short summary of the computer and the
+/// servers (types and versions, no names) into the Downloads folder, and
+/// show it, for attaching to a bug report. Returns the zip's path.
+#[tauri::command]
+pub async fn export_logs(app: AppHandle, store: State<'_, ServerStore>) -> CommandResult<String> {
+    let log_dir = app.path().app_log_dir().map_err(anyhow::Error::from)?;
+    let downloads = app.path().download_dir().map_err(anyhow::Error::from)?;
+    let mut summary = format!(
+        "Faber {}\nOS: {} ({})\nMemory: {}\n\nServers:\n",
+        app.package_info().version,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        system::total_memory_mb().map_or("unknown".into(), |mb| format!("{mb} MB")),
+    );
+    for server in store.list().await.unwrap_or_default() {
+        summary.push_str(&format!(
+            "- {:?} {}, {} MB, sharing {:?}, installed: {}\n",
+            server.platform,
+            server.mc_version,
+            server.memory_mb,
+            server.sharing,
+            server.install.as_ref().map_or("no".into(), |i| format!(
+                "Java {}{}",
+                i.java_major,
+                i.details
+                    .as_ref()
+                    .map_or(String::new(), |d| format!(", {d}"))
+            )),
+        ));
+    }
+    let zip_path = tokio::task::spawn_blocking(move || -> anyhow::Result<std::path::PathBuf> {
+        use std::io::Write;
+        std::fs::create_dir_all(&downloads)?;
+        let path = (1..)
+            .map(|i| {
+                downloads.join(if i == 1 {
+                    "faber-logs.zip".to_string()
+                } else {
+                    format!("faber-logs ({i}).zip")
+                })
+            })
+            .find(|p| !p.exists())
+            .expect("some name is free");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path)?);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("summary.txt", options)?;
+        zip.write_all(summary.as_bytes())?;
+        for entry in std::fs::read_dir(&log_dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.path().is_file() && name.ends_with(".log") {
+                zip.start_file(&name, options)?;
+                zip.write_all(&std::fs::read(entry.path())?)?;
+            }
+        }
+        zip.finish()?;
+        Ok(path)
+    })
+    .await
+    .map_err(anyhow::Error::from)??;
+    let reveal = zip_path.clone();
+    std::thread::spawn(move || {
+        let _ = tauri_plugin_opener::reveal_item_in_dir(reveal);
+    });
+    Ok(zip_path.display().to_string())
 }
 
 /// Open the app's data folder, or its `servers` subfolder.

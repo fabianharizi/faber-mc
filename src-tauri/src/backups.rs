@@ -227,7 +227,7 @@ async fn create_unlocked(app: &AppHandle, id: &str, kind: Kind) -> Result<Backup
         .and_then(|r| r)
     };
     if running && let Err(e) = manager.send_command(app, id, "save-on").await {
-        eprintln!("could not turn saving back on for {id}: {e:#}");
+        log::warn!("could not turn saving back on for {id}: {e:#}");
     }
     if let Err(e) = zipped {
         let _ = tokio::fs::remove_file(&partial).await;

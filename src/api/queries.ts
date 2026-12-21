@@ -29,6 +29,9 @@ export const keys = {
   versions: (platform: Platform, snapshots: boolean) => ["versions", platform, snapshots] as const,
   properties: (id: string) => ["properties", id] as const,
   appInfo: ["appInfo"] as const,
+  autostart: ["autostart"] as const,
+  /** Kept fresh by `update-available` events. */
+  update: ["update"] as const,
   settings: ["settings"] as const,
   javaRuntimes: ["javaRuntimes"] as const,
   /** Kept fresh by `playit-update` events. */
@@ -322,6 +325,31 @@ export function useSetAutoRestart() {
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       api.setAutoRestart(id, enabled),
     onSuccess: setServer,
+  });
+}
+
+export function useSetStartWithApp() {
+  const setServer = useSetServer();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      api.setStartWithApp(id, enabled),
+    onSuccess: setServer,
+  });
+}
+
+export function useUpdate() {
+  return useQuery({ queryKey: keys.update, queryFn: api.updateStatus });
+}
+
+export function useAutostart() {
+  return useQuery({ queryKey: keys.autostart, queryFn: api.autostartEnabled });
+}
+
+export function useSetAutostart() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: api.setAutostart,
+    onSettled: () => client.invalidateQueries({ queryKey: keys.autostart }),
   });
 }
 

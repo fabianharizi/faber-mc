@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FolderOpenIcon } from "lucide-react";
+import { FileTextIcon, FolderOpenIcon, Loader2Icon, ScrollTextIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -13,18 +13,29 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { ComingSoonBadge, OptionCard } from "@/components/choice";
+import { OptionCard } from "@/components/choice";
 import ErrorState from "@/components/ErrorState";
 import { Row, Section } from "@/components/SettingsSection";
 import ConnectPlayitDialog from "@/components/sharing/ConnectPlayitDialog";
+import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@/api/errors";
 import {
+  keys,
   useAppInfo,
+  useAutostart,
   useJavaRuntimes,
   usePlayit,
   useRemoveJavaRuntime,
+  useSetAutostart,
   useSettings,
   useUpdateSettings,
 } from "@/api/queries";
@@ -174,18 +185,18 @@ function GeneralSection() {
           ))}
         </div>
       </Row>
-      <Row
-        title={START_AT_LOGIN_LABEL}
-        badge={<ComingSoonBadge />}
-        description="Open the app in the tray when you log in, so servers can start automatically."
-        control={<Switch size="lg" aria-label={START_AT_LOGIN_LABEL} checked={false} disabled />}
-      />
+      <StartAtLogin />
       <Row
         title="Install updates automatically"
-        badge={<ComingSoonBadge />}
-        description="Downloads updates in the background and installs them the next time you open the app."
+        description="When Faber opens and a new version is out, it installs it before any server starts. When this is off, an update button shows in the bar on the left."
         control={
-          <Switch size="lg" aria-label="Install updates automatically" checked={false} disabled />
+          <Switch
+            size="lg"
+            aria-label="Install updates automatically"
+            checked={settings?.autoUpdate ?? true}
+            disabled={!settings || saving}
+            onCheckedChange={(autoUpdate) => save({ autoUpdate })}
+          />
         }
       />
       <Row
@@ -202,6 +213,26 @@ function GeneralSection() {
         }
       />
     </Section>
+  );
+}
+
+function StartAtLogin() {
+  const enabled = useAutostart();
+  const set = useSetAutostart();
+  return (
+    <Row
+      title={START_AT_LOGIN_LABEL}
+      description={`Opens Faber in the tray when you log in. Servers set to "Start when Faber opens" then start by themselves.`}
+      control={
+        <Switch
+          size="lg"
+          aria-label={START_AT_LOGIN_LABEL}
+          checked={set.isPending ? set.variables : (enabled.data ?? false)}
+          disabled={enabled.isPending || set.isPending}
+          onCheckedChange={(on) => set.mutate(on, { onError: (e) => toast.error(errorMessage(e)) })}
+        />
+      }
+    />
   );
 }
 
@@ -444,12 +475,18 @@ function AboutSection() {
     <Section id="set-about" title="About">
       <Row
         title={`Faber ${info.data?.version ?? ""}`}
-        description="Updates come with a later release."
-        control={
-          <Button variant="outline" disabled>
-            Check for updates
-          </Button>
-        }
+        description="Faber looks for updates when it opens and twice a day."
+        control={<CheckForUpdatesButton />}
+      />
+      <Row
+        title="Logs"
+        description="Something went wrong? Export the app's logs and attach the file to a bug report. They hold no passwords or keys."
+        control={<ExportLogsButton />}
+      />
+      <Row
+        title="Licenses"
+        description="Faber is built with open-source software, and bundles the playit.gg agent."
+        control={<LicensesButton />}
       />
       <Row
         title="App data"
@@ -477,5 +514,100 @@ function AboutSection() {
         .
       </p>
     </Section>
+  );
+}
+
+function ExportLogsButton() {
+  const [busy, setBusy] = useState(false);
+  const run = () => {
+    setBusy(true);
+    api
+      .exportLogs()
+      .then((path) => toast.success("Logs saved to your Downloads folder", { description: path }))
+      .catch((e) => toast.error(errorMessage(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Button variant="outline" disabled={busy} onClick={run}>
+      {busy ? <Loader2Icon className="animate-spin" /> : <FileTextIcon />}
+      Export logs
+    </Button>
+  );
+}
+
+function LicensesButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <ScrollTextIcon />
+        View licenses
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Open-source licenses</DialogTitle>
+            <DialogDescription>
+              Faber is free software under the GNU GPL, version 3. Below is the software it's built
+              with, and the license each one comes with.
+            </DialogDescription>
+          </DialogHeader>
+          {open && <Notices />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** `public/third-party-notices.txt`, written by `pnpm notices` for releases. */
+function Notices() {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/third-party-notices.txt")
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      // Vite answers unknown paths with the app's page in development.
+      .then((t) => (t.trimStart().startsWith("<") ? Promise.reject(new Error("missing")) : t))
+      .catch(() => "The license list is added when the app is built for release (pnpm notices).")
+      .then((t) => !cancelled && setText(t));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (text === null) {
+    return <Loader2Icon className="text-muted-foreground mx-auto size-5 animate-spin" />;
+  }
+  return (
+    <pre className="bg-rail min-h-0 flex-1 overflow-auto rounded-md p-4 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+      {text}
+    </pre>
+  );
+}
+
+function CheckForUpdatesButton() {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const check = () => {
+    setBusy(true);
+    api
+      .checkForUpdate()
+      .then((update) => {
+        client.setQueryData(keys.update, update);
+        if (update) {
+          toast.success(`Faber ${update.version} is out`, {
+            description: "Install it with the green button in the bar on the left.",
+          });
+        } else {
+          toast.success("Faber is up to date");
+        }
+      })
+      .catch((e) => toast.error(errorMessage(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Button variant="outline" disabled={busy} onClick={check}>
+      {busy && <Loader2Icon className="animate-spin" />}
+      Check for updates
+    </Button>
   );
 }

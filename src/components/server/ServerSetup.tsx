@@ -30,6 +30,7 @@ import {
   useAppInfo,
   useChangeVersion,
   useSetAutoRestart,
+  useSetStartWithApp,
   useSettings,
   useUpdateLaunchSettings,
   useVersions,
@@ -43,6 +44,7 @@ import {
   type ServerStatus,
 } from "@/api/servers";
 import { formatMemory } from "@/lib/format";
+import { START_AT_LOGIN_LABEL } from "@/lib/platform";
 
 const MIN_MEMORY_MB = 512;
 const STEP_MB = 512;
@@ -340,6 +342,27 @@ function AutoRestart({ server }: { server: ServerConfig }) {
   );
 }
 
+function StartWithApp({ server }: { server: ServerConfig }) {
+  const set = useSetStartWithApp();
+  return (
+    <Row
+      title="Start when Faber opens"
+      description={`Starts the server as soon as Faber opens. With "${START_AT_LOGIN_LABEL}" in Settings, that's when the computer starts.`}
+      control={
+        <Switch
+          size="lg"
+          aria-label="Start when Faber opens"
+          checked={server.startWithApp}
+          disabled={set.isPending}
+          onCheckedChange={(enabled) =>
+            set.mutate({ id: server.id, enabled }, { onError: (e) => toast.error(errorMessage(e)) })
+          }
+        />
+      }
+    />
+  );
+}
+
 export default function ServerSetup({
   server,
   status,
@@ -358,6 +381,7 @@ export default function ServerSetup({
       />
       <Section title="Keeping it running">
         <AutoRestart server={server} />
+        <StartWithApp server={server} />
       </Section>
       <VersionSettings server={server} active={active} />
     </>
