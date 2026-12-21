@@ -261,8 +261,8 @@ function DeleteDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “{server.name}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently deletes the server folder, including its world and all its files. This
-            can't be undone.
+            This permanently deletes the server folder, including its world, all its files and its
+            backups. This can't be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

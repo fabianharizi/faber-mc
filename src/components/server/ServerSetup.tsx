@@ -1,4 +1,5 @@
-// The bottom of the Properties tab: memory, JVM arguments and the Minecraft version.
+// The bottom of the Properties tab: memory, JVM arguments, crash restarts and
+// the Minecraft version.
 import { useState } from "react";
 import { FolderOpenIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -25,7 +26,14 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { KeyLabel, Row, Section } from "@/components/SettingsSection";
 import { errorMessage } from "@/api/errors";
-import { useAppInfo, useChangeVersion, useUpdateLaunchSettings, useVersions } from "@/api/queries";
+import {
+  useAppInfo,
+  useChangeVersion,
+  useSetAutoRestart,
+  useSettings,
+  useUpdateLaunchSettings,
+  useVersions,
+} from "@/api/queries";
 import {
   api,
   isActive,
@@ -144,6 +152,9 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
   const [snapshots, setSnapshots] = useState(false);
   const versions = useVersions(server.platform, snapshots);
   const change = useChangeVersion();
+  const settings = useSettings();
+  // The backend only backs up a server that has a world (has been started).
+  const autoBackup = (settings.data?.backupBeforeUpdate ?? true) && server.lastStartedAt !== null;
   const [target, setTarget] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -156,14 +167,18 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
   const install = server.install;
 
   function confirm() {
+    // The backup can take a while for big worlds.
+    const toastId = autoBackup ? toast.loading("Backing up the world…") : undefined;
     change.mutate(
       { id: server.id, version: selected },
       {
         onSuccess: () => {
           setTarget(null);
-          toast.success(`Switched to ${selected}. It's installed on the next start.`);
+          toast.success(`Switched to ${selected}. It's installed on the next start.`, {
+            id: toastId,
+          });
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => toast.error(errorMessage(e), { id: toastId }),
       },
     );
   }
@@ -261,10 +276,17 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
                     undone.
                   </p>
                 )}
-                <p>
-                  <strong>Back up the server folder first</strong> (copy it somewhere safe), so you
-                  can go back if something goes wrong.
-                </p>
+                {autoBackup ? (
+                  <p>
+                    Faber backs up the world first, so you can go back from the Backups tab if
+                    something goes wrong.
+                  </p>
+                ) : (
+                  <p>
+                    <strong>Make a backup first</strong> in the Backups tab, so you can go back if
+                    something goes wrong.
+                  </p>
+                )}
                 {server.platform !== "vanilla" && (
                   <p>
                     {server.platform === "paper" ? "Plugins" : "Mods"} may need updates for the new
@@ -297,6 +319,27 @@ function VersionSettings({ server, active }: { server: ServerConfig; active: boo
   );
 }
 
+function AutoRestart({ server }: { server: ServerConfig }) {
+  const set = useSetAutoRestart();
+  return (
+    <Row
+      title="Restart after a crash"
+      description="Starts the server again by itself. If it crashes 3 times within 10 minutes, it stays stopped so you can look at the logs."
+      control={
+        <Switch
+          size="lg"
+          aria-label="Restart after a crash"
+          checked={server.autoRestart}
+          disabled={set.isPending}
+          onCheckedChange={(enabled) =>
+            set.mutate({ id: server.id, enabled }, { onError: (e) => toast.error(errorMessage(e)) })
+          }
+        />
+      }
+    />
+  );
+}
+
 export default function ServerSetup({
   server,
   status,
@@ -313,6 +356,9 @@ export default function ServerSetup({
         server={server}
         active={active}
       />
+      <Section title="Keeping it running">
+        <AutoRestart server={server} />
+      </Section>
       <VersionSettings server={server} active={active} />
     </>
   );

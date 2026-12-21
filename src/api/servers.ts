@@ -30,11 +30,24 @@ export type ServerConfig = {
   playitAddress: string | null;
   /** Its tunnel on the linked playit.gg account. */
   playitTunnelId: string | null;
+  /** Start again by itself after a crash (with a limit). */
+  autoRestart: boolean;
   /** Security notices the user closed ("whitelist", "cracked"). */
   dismissedNotices: string[];
 };
 
-export type WhitelistEntry = { uuid: string; name: string };
+export type Player = { uuid: string; name: string };
+
+/** The server's whitelist, operators, bans and everyone who has joined. */
+export type PlayersView = {
+  whitelist: Player[];
+  ops: Player[];
+  banned: (Player & { reason: string | null })[];
+  /** Everyone who has joined before, newest first. */
+  known: Player[];
+};
+
+export type PlayerAction = "whitelist" | "unwhitelist" | "op" | "deop" | "ban" | "pardon" | "kick";
 
 export type Sharing = "playit" | "portForward" | "lan";
 
@@ -189,6 +202,40 @@ export type AppSettings = {
   trayNoticeShown: boolean;
   /** Where the create wizard's memory slider starts. */
   defaultMemoryMb: number;
+  /** Back up the world before changing a server's Minecraft version. */
+  backupBeforeUpdate: boolean;
+};
+
+export type LogFile = {
+  /** Inside the server folder, like "logs/latest.log"; identifies it. */
+  path: string;
+  kind: "session" | "crash";
+  modifiedAt: number;
+  sizeBytes: number;
+};
+
+export type LogContent = {
+  lines: string[];
+  /** Only the end of a very long log was sent. */
+  truncated: boolean;
+  /** What went wrong, in plain words, if Faber recognizes it. */
+  diagnosis: { title: string; detail: string } | null;
+};
+
+export type Backup = {
+  /** The zip's file name; identifies the backup. */
+  file: string;
+  createdAt: number;
+  sizeBytes: number;
+  kind: "manual" | "before-update" | "before-restore";
+  /** What the server ran then; null for backups from before Faber saved it. */
+  manifest: {
+    platform: Platform;
+    mcVersion: string;
+    details: string | null;
+    /** The mod or plugin files it had. */
+    addons: string[];
+  } | null;
 };
 
 /** A downloaded Java runtime (see `JavaRuntimeView` in commands.rs). */
@@ -224,12 +271,21 @@ export const api = {
   /** Whether Faber's Windows Firewall rule exists; null on macOS/Linux. */
   firewallStatus: (port: number) => invoke<boolean | null>("firewall_status", { port }),
   allowFirewall: (port: number) => invoke<void>("allow_firewall", { port }),
-  getWhitelist: (id: string) => invoke<WhitelistEntry[]>("get_whitelist", { id }),
-  /** Looks the player up with Mojang (unless the server allows cracked players). */
-  whitelistAdd: (id: string, name: string) =>
-    invoke<WhitelistEntry[]>("whitelist_add", { id, name }),
-  whitelistRemove: (id: string, name: string) =>
-    invoke<WhitelistEntry[]>("whitelist_remove", { id, name }),
+  setAutoRestart: (id: string, enabled: boolean) =>
+    invoke<ServerConfig>("set_auto_restart", { id, enabled }),
+  listLogFiles: (id: string) => invoke<LogFile[]>("list_log_files", { id }),
+  readLogFile: (id: string, path: string) => invoke<LogContent>("read_log_file", { id, path }),
+  listBackups: (id: string) => invoke<Backup[]>("list_backups", { id }),
+  /** Works while the server runs: it saves first. */
+  createBackup: (id: string) => invoke<Backup>("create_backup", { id }),
+  deleteBackup: (id: string, file: string) => invoke<void>("delete_backup", { id, file }),
+  /** The server must be stopped. Backs up the current world first. */
+  restoreBackup: (id: string, file: string) => invoke<void>("restore_backup", { id, file }),
+  openBackupsFolder: (id: string) => invoke<void>("open_backups_folder", { id }),
+  getPlayers: (id: string) => invoke<PlayersView>("get_players", { id }),
+  /** Applied through the console while running, otherwise in the files. */
+  playerAction: (id: string, name: string, action: PlayerAction) =>
+    invoke<PlayersView>("player_action", { id, name, action }),
   /** Applies right away, also on a running server. */
   setWhitelistEnabled: (id: string, enabled: boolean) =>
     invoke<void>("set_whitelist_enabled", { id, enabled }),

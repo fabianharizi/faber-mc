@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useEditWhitelist, useWhitelist } from "@/api/queries";
+import { usePlayerAction, usePlayers } from "@/api/queries";
 import type { ServerConfig } from "@/api/servers";
 import { errorMessage } from "@/api/errors";
 
@@ -40,15 +40,16 @@ export default function WhitelistDialog({
 }
 
 function WhitelistEditor({ id }: { id: string }) {
-  const list = useWhitelist(id);
-  const edit = useEditWhitelist(id);
+  const players = usePlayers(id);
+  const list = { data: players.data?.whitelist, error: players.error };
+  const edit = usePlayerAction(id);
   const [name, setName] = useState("");
 
   const add = (e: FormEvent) => {
     e.preventDefault();
     const player = name.trim();
     if (!player) return;
-    edit.mutate({ name: player, add: true }, { onSuccess: () => setName("") });
+    edit.mutate({ name: player, action: "whitelist" }, { onSuccess: () => setName("") });
   };
 
   return (
@@ -62,7 +63,11 @@ function WhitelistEditor({ id }: { id: string }) {
           onChange={(e) => setName(e.target.value)}
         />
         <Button type="submit" variant="green" disabled={!name.trim() || edit.isPending}>
-          {edit.isPending && edit.variables.add ? <Loader2Icon className="animate-spin" /> : "Add"}
+          {edit.isPending && edit.variables.action === "whitelist" ? (
+            <Loader2Icon className="animate-spin" />
+          ) : (
+            "Add"
+          )}
         </Button>
       </form>
       {edit.error && <p className="text-destructive text-sm">{errorMessage(edit.error)}</p>}
@@ -86,7 +91,7 @@ function WhitelistEditor({ id }: { id: string }) {
                 size="icon-sm"
                 aria-label={`Remove ${p.name}`}
                 disabled={edit.isPending}
-                onClick={() => edit.mutate({ name: p.name, add: false })}
+                onClick={() => edit.mutate({ name: p.name, action: "unwhitelist" })}
               >
                 <XIcon />
               </Button>

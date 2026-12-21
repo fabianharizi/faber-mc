@@ -6,39 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useServerLog } from "@/api/events";
 import { errorMessage } from "@/api/errors";
 import { api } from "@/api/servers";
+import { KIND_CLASS, parseLine } from "@/lib/logLines";
 import { cn } from "@/lib/utils";
 import { useServerTab } from "./context";
-
-type Kind = "normal" | "good" | "warn" | "error" | "command";
-
-const KIND_CLASS: Record<Kind, string> = {
-  normal: "text-soft",
-  good: "text-green-text",
-  warn: "text-amber",
-  error: "text-red-bright",
-  command: "text-[#8fc7ff]",
-};
-
-// Vanilla and Fabric: `[16:02:11] [Server thread/INFO]: message`
-const VANILLA_LINE = /^\[(\d{2}:\d{2}:\d{2})\] \[[^\]]*?\/([A-Z]+)\]: ?(.*)$/;
-// Paper: `[16:02:11 INFO]: message`
-const PAPER_LINE = /^\[(\d{2}:\d{2}:\d{2}) ([A-Z]+)\]: ?(.*)$/;
-// Color codes some servers write even into a pipe.
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;]*m/g;
-
-/** Split a console line into time and message, and pick its color. */
-function parseLine(raw: string): { time: string; message: string; kind: Kind } {
-  const line = raw.replace(ANSI, "");
-  if (line.startsWith("> ")) return { time: "", message: line, kind: "command" };
-  const match = VANILLA_LINE.exec(line) ?? PAPER_LINE.exec(line);
-  const [time, level, message] = match ? [match[1], match[2], match[3]] : ["", "", line];
-  let kind: Kind = "normal";
-  if (level === "ERROR" || level === "FATAL") kind = "error";
-  else if (level === "WARN") kind = "warn";
-  else if (/^Done \(|joined the game$/.test(message.replace(/^System chat: /, ""))) kind = "good";
-  return { time, message, kind };
-}
 
 /** Clicking one fills the prompt; the ones ending in a space need a name or text. */
 const QUICK_COMMANDS = [

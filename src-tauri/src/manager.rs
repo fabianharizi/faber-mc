@@ -19,12 +19,20 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
-use tokio::sync::{Mutex, oneshot};
+use tokio::sync::{Mutex, broadcast, oneshot};
 
 use crate::error::UserError;
 use crate::log_parser::{self, LogEvent};
 use crate::process_guard;
 use crate::store::{ServerStore, now_millis};
+
+/// Automatic restarts after a crash: at most this many within the window, so
+/// a server that crashes right after starting doesn't loop forever.
+const RESTARTS_ALLOWED: usize = 3;
+const RESTART_WINDOW: Duration = Duration::from_secs(10 * 60);
+const RESTART_DELAY: Duration = Duration::from_secs(5);
+/// Internal: asks lib.rs to start a crashed server again (payload: its id).
+pub const RESTART_EVENT: &str = "restart-after-crash";
 
 /// How long `stop` waits for the server to save and exit before killing it.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -113,6 +121,8 @@ struct Instance {
     /// Counts starts, so a delayed "kill if still running" from an earlier
     /// run can't hit a newer run of the same server.
     run: u64,
+    /// When it crashed recently (ms since 1970), for the restart limit.
+    crashes: VecDeque<u64>,
 }
 
 impl Default for Instance {
@@ -129,6 +139,7 @@ impl Default for Instance {
             stop_requested: false,
             ready_commands: Vec::new(),
             run: 0,
+            crashes: VecDeque::new(),
         }
     }
 }
@@ -241,14 +252,30 @@ pub struct Launch {
 }
 
 /// Registered with Tauri as managed state; one for the whole app.
-#[derive(Default)]
 pub struct ServerManager {
     // A tokio `Mutex` (not std's) because we hold it across `.await`s,
     // e.g. while writing to a server's stdin.
     servers: Mutex<HashMap<String, Instance>>,
+    /// Every console line as (server id, line), for code that waits for one
+    /// (a backup waits for "Saved the game").
+    lines: broadcast::Sender<(String, String)>,
+}
+
+impl Default for ServerManager {
+    fn default() -> Self {
+        ServerManager {
+            servers: Mutex::default(),
+            lines: broadcast::channel(256).0,
+        }
+    }
 }
 
 impl ServerManager {
+    /// Console lines from now on (see `lines`).
+    pub fn watch_lines(&self) -> broadcast::Receiver<(String, String)> {
+        self.lines.subscribe()
+    }
+
     pub async fn runtime(&self, id: &str) -> RuntimeInfo {
         let servers = self.servers.lock().await;
         servers
@@ -268,6 +295,15 @@ impl ServerManager {
             .get(id)
             .map(|s| s.log.iter().cloned().collect())
             .unwrap_or_default()
+    }
+
+    /// The server process is up and reads console commands (it may still be
+    /// starting: commands wait until it's ready).
+    pub async fn is_running(&self, id: &str) -> bool {
+        let servers = self.servers.lock().await;
+        servers
+            .get(id)
+            .is_some_and(|s| matches!(s.status, Status::Starting | Status::Running))
     }
 
     pub async fn is_active(&self, id: &str) -> bool {
@@ -386,16 +422,23 @@ impl ServerManager {
             return;
         };
         let clean_exit = matches!(&result, Ok(status) if status.success());
-        if server.stop_requested || clean_exit {
+        let crashed = !(server.stop_requested || clean_exit);
+        if !crashed {
             server.status = Status::Stopped;
             server.record("Server stopped");
         } else {
             server.status = Status::Crashed;
             server.record("Server crashed");
+            if server.last_error.is_none()
+                && let Some(why) =
+                    log_parser::diagnose(&server.log.iter().cloned().collect::<Vec<_>>().join("\n"))
+            {
+                server.last_error = Some(format!("{}. {}", why.title, why.detail));
+            }
             if server.last_error.is_none() {
                 server.last_error = Some(match result {
                     Ok(status) => format!(
-                        "the server stopped unexpectedly ({status}); see the console for details"
+                        "the server stopped unexpectedly ({status}); see the Logs tab for details"
                     ),
                     Err(e) => format!("lost track of the server process: {e}"),
                 });
@@ -405,9 +448,53 @@ impl ServerManager {
         server.kill = None;
         server.players.clear();
         server.started_at = None;
+
+        // Restart after a crash, if the server wants that and hasn't crashed
+        // too often lately.
+        let mut restart = None;
+        if crashed && Self::auto_restart(app, id).await {
+            let now = now_millis();
+            let window = RESTART_WINDOW.as_millis() as u64;
+            server.crashes.retain(|&at| now.saturating_sub(at) < window);
+            server.crashes.push_back(now);
+            if server.crashes.len() <= RESTARTS_ALLOWED {
+                server.record("Restarting after the crash…");
+                restart = Some(server.run);
+            } else {
+                server.record("Crashed again; not restarting automatically");
+            }
+        }
         let info = server.info(id);
         drop(servers);
         emit_runtime(app, info);
+
+        if let Some(run) = restart {
+            let (app, id) = (app.clone(), id.to_string());
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(RESTART_DELAY).await;
+                // Unless the user started or changed it in the meantime.
+                let unchanged = app
+                    .state::<ServerManager>()
+                    .servers
+                    .lock()
+                    .await
+                    .get(&id)
+                    .is_some_and(|s| s.status == Status::Crashed && s.run == run);
+                if unchanged {
+                    // Starting is done in lib.rs: calling it from here would make
+                    // `start` wait on itself (start → crash → start).
+                    let _ = app.emit(RESTART_EVENT, id);
+                }
+            });
+        }
+    }
+
+    /// The server's "restart after a crash" setting.
+    async fn auto_restart(app: &AppHandle, id: &str) -> bool {
+        app.state::<ServerStore>()
+            .get(id)
+            .await
+            .is_ok_and(|c| c.auto_restart)
     }
 
     /// Handle one console line: store it, look for events, tell the UI.
@@ -431,7 +518,7 @@ impl ServerManager {
             }
             Some(LogEvent::Left(name)) => {
                 server.record(format!("{name} left"));
-                server.players.remove(name).is_some()
+                server.players.remove(&name).is_some()
             }
             Some(LogEvent::PortInUse) => {
                 server.last_error = Some(
@@ -449,6 +536,8 @@ impl ServerManager {
             server.push_log(echo.clone());
         }
         drop(servers);
+        // No one listening is the normal case.
+        let _ = self.lines.send((id.to_string(), line.clone()));
         emit_log(app, id, &line);
         for echo in &ran_ready_commands {
             emit_log(app, id, echo);

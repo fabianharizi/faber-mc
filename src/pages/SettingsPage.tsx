@@ -260,14 +260,14 @@ function ServersSection() {
       />
       <Row
         title="Back up before updating a server"
-        badge={<ComingSoonBadge />}
-        description="Saves a copy of the world before changing its Minecraft version."
+        description="Saves a copy of the world before changing its Minecraft version. Restore it from the server's Backups tab."
         control={
           <Switch
             size="lg"
             aria-label="Back up before updating a server"
-            checked={false}
-            disabled
+            checked={settings?.backupBeforeUpdate ?? true}
+            disabled={!settings}
+            onCheckedChange={(backupBeforeUpdate) => save({ backupBeforeUpdate })}
           />
         }
       />

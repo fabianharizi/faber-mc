@@ -236,6 +236,16 @@ These turn "a server that runs" into "a server you can look after" without the c
 
 **Done when:** an owner can manage who joins, find out why a server crashed, and restore yesterday's world, all without the console or the file manager.
 
+✅
+
+**Notes from building it:**
+
+- Player changes go through console commands while the server runs (it rewrites the JSON files itself; we wait for the file to change), and edit the files while it's stopped. Names are checked with Mojang first, since a running server only says "That player does not exist" in its console.
+- Paper colors its console output with ANSI codes even in a pipe; the log parser strips them, or joins weren't seen.
+- Backups also hold `mods/`, `plugins/`, `config/` and Paper's `.yml` files, plus `faber-backup.json` (server type, version, mod/plugin list). Restoring switches the server back to that version; the jar itself isn't backed up and is installed again on the next start.
+- A running server is backed up with `save-off` + `save-all flush`, waiting for "Saved the game" (through a broadcast of console lines), then `save-on`.
+- Auto-restart starts the server through an internal event handled in `lib.rs`: calling `start` from the crash handler would make `start` depend on itself.
+
 ---
 
 ## Step 6: Release readiness

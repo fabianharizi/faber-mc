@@ -7,6 +7,7 @@ import {
   type AppSettings,
   type NewServer,
   type ServerSetup,
+  type PlayerAction,
   type Sharing,
   type Platform,
   type Property,
@@ -28,7 +29,10 @@ export const keys = {
   /** Kept fresh by `port-forward-update` events. */
   portForward: ["portForward"] as const,
   firewall: (port: number) => ["firewall", port] as const,
-  whitelist: (id: string) => ["whitelist", id] as const,
+  players: (id: string) => ["players", id] as const,
+  backups: (id: string) => ["backups", id] as const,
+  logFiles: (id: string) => ["logFiles", id] as const,
+  logFile: (id: string, path: string) => ["logFiles", id, path] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
   runtimes: ["runtimes"] as const,
 };
@@ -204,17 +208,17 @@ export function useFirewallStatus(port: number) {
   return useQuery({ queryKey: keys.firewall(port), queryFn: () => api.firewallStatus(port) });
 }
 
-export function useWhitelist(id: string) {
-  return useQuery({ queryKey: keys.whitelist(id), queryFn: () => api.getWhitelist(id) });
+export function usePlayers(id: string) {
+  return useQuery({ queryKey: keys.players(id), queryFn: () => api.getPlayers(id) });
 }
 
-/** Add or remove a player; the backend returns the new list. */
-export function useEditWhitelist(id: string) {
+/** Whitelist, op, ban, kick...; the backend returns the new lists. */
+export function usePlayerAction(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, add }: { name: string; add: boolean }) =>
-      add ? api.whitelistAdd(id, name) : api.whitelistRemove(id, name),
-    onSuccess: (list) => client.setQueryData(keys.whitelist(id), list),
+    mutationFn: ({ name, action }: { name: string; action: PlayerAction }) =>
+      api.playerAction(id, name, action),
+    onSuccess: (view) => client.setQueryData(keys.players(id), view),
   });
 }
 
@@ -254,6 +258,51 @@ export function useRemoveJavaRuntime() {
   });
 }
 
+export function useLogFiles(id: string) {
+  return useQuery({ queryKey: keys.logFiles(id), queryFn: () => api.listLogFiles(id) });
+}
+
+export function useLogFile(id: string, path: string | null) {
+  return useQuery({
+    queryKey: keys.logFile(id, path ?? ""),
+    queryFn: () => api.readLogFile(id, path!),
+    enabled: path !== null,
+  });
+}
+
+export function useBackups(id: string) {
+  return useQuery({ queryKey: keys.backups(id), queryFn: () => api.listBackups(id) });
+}
+
+/** Back up, delete or restore; all refresh the list (a restore adds a backup). */
+export function useBackupAction(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (action: { kind: "create" } | { kind: "delete" | "restore"; file: string }) =>
+      action.kind === "create"
+        ? api.createBackup(id).then(() => undefined)
+        : action.kind === "delete"
+          ? api.deleteBackup(id, action.file)
+          : api.restoreBackup(id, action.file),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.backups(id) });
+      // A restore brings back the old settings and lists, and maybe the version.
+      void client.invalidateQueries({ queryKey: keys.servers });
+      void client.invalidateQueries({ queryKey: keys.properties(id) });
+      void client.invalidateQueries({ queryKey: keys.players(id) });
+    },
+  });
+}
+
+export function useSetAutoRestart() {
+  const setServer = useSetServer();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      api.setAutoRestart(id, enabled),
+    onSuccess: setServer,
+  });
+}
+
 export function useUpdateLaunchSettings() {
   const setServer = useSetServer();
   return useMutation({
@@ -271,11 +320,16 @@ export function useUpdateLaunchSettings() {
 }
 
 export function useChangeVersion() {
+  const client = useQueryClient();
   const setServer = useSetServer();
   return useMutation({
     mutationFn: ({ id, version }: { id: string; version: string }) =>
       api.changeVersion(id, version),
-    onSuccess: setServer,
+    onSuccess: (server) => {
+      // It may have backed up the world first.
+      void client.invalidateQueries({ queryKey: keys.backups(server.id) });
+      return setServer(server);
+    },
   });
 }
 

@@ -33,6 +33,8 @@ export function useRuntimeEvents() {
   const client = useQueryClient();
   useTauriEvent<RuntimeInfo>("server-runtime", (info) => {
     client.setQueryData<RuntimeMap>(keys.runtimes, (old) => ({ ...old, [info.id]: info }));
+    // Joins add to usercache.json ("players who have joined").
+    void client.invalidateQueries({ queryKey: keys.players(info.id) });
     // Minecraft (re)writes server.properties while starting.
     if (info.status === "running") {
       void client.invalidateQueries({ queryKey: keys.properties(info.id) });

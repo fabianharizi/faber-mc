@@ -8,6 +8,9 @@ import CreateServerPage from "@/pages/create/CreateServerPage";
 import ComingSoonTab from "@/pages/server/ComingSoonTab";
 import ConsoleTab from "@/pages/server/ConsoleTab";
 import OverviewTab from "@/pages/server/OverviewTab";
+import BackupsTab from "@/pages/server/BackupsTab";
+import LogsTab from "@/pages/server/LogsTab";
+import PlayersTab from "@/pages/server/PlayersTab";
 import PropertiesTab from "@/pages/server/PropertiesTab";
 import ServerPage from "@/pages/server/ServerPage";
 import ServerListPage from "@/pages/ServerListPage";
@@ -42,15 +45,7 @@ export const router = createHashRouter([
           { index: true, element: <Navigate to="server" replace /> },
           { path: "server", element: <OverviewTab /> },
           { path: "console", element: <ConsoleTab /> },
-          {
-            path: "logs",
-            element: (
-              <ComingSoonTab
-                title="Logs"
-                description="Past sessions and crash reports, with a plain-language explanation of what went wrong."
-              />
-            ),
-          },
+          { path: "logs", element: <LogsTab /> },
           { path: "properties", element: <PropertiesTab /> },
           {
             path: "worlds",
@@ -72,24 +67,8 @@ export const router = createHashRouter([
               />
             ),
           },
-          {
-            path: "players",
-            element: (
-              <ComingSoonTab
-                title="Players"
-                description="Whitelist, operators and bans, with players added by their username."
-              />
-            ),
-          },
-          {
-            path: "backups",
-            element: (
-              <ComingSoonTab
-                title="Backups"
-                description="Automatic backups on a schedule, and one-click restore."
-              />
-            ),
-          },
+          { path: "players", element: <PlayersTab /> },
+          { path: "backups", element: <BackupsTab /> },
         ],
       },
       { path: "*", element: <Navigate to="/servers" replace /> },

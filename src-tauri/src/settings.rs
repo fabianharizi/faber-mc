@@ -20,6 +20,8 @@ pub struct AppSettings {
     pub tray_notice_shown: bool,
     /// What the create wizard starts its memory slider at.
     pub default_memory_mb: u32,
+    /// Back up a server's world before switching its Minecraft version.
+    pub backup_before_update: bool,
 }
 
 impl Default for AppSettings {
@@ -28,6 +30,7 @@ impl Default for AppSettings {
             close_to_tray: true,
             tray_notice_shown: false,
             default_memory_mb: 4096,
+            backup_before_update: true,
         }
     }
 }

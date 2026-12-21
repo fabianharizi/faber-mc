@@ -5,6 +5,7 @@
 //! `invoke("name", { args })`. Long-running work reports back through events
 //! (`server-runtime`, `server-log`, `install-progress`, `playit-update`).
 
+mod backups;
 mod commands;
 mod download;
 mod error;
@@ -12,9 +13,11 @@ mod fabric;
 mod install;
 mod java;
 mod log_parser;
+mod logs;
 mod manager;
 mod mojang;
 mod paper;
+mod players;
 mod playit;
 mod port_forward;
 mod process_guard;
@@ -24,11 +27,10 @@ mod sharing;
 mod store;
 mod system;
 mod tray;
-mod whitelist;
 
 use std::sync::atomic::Ordering;
 
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Listener, Manager, RunEvent, WindowEvent};
 
 /// Should closing the app be paused to ask the user first? Yes if any server
 /// is busy and the user hasn't already confirmed.
@@ -61,6 +63,7 @@ pub fn run() {
         .manage(commands::Quitting::default())
         .manage(playit::PlayitState::default())
         .manage(port_forward::PortForwardState::default())
+        .manage(backups::BackupState::default())
         // `setup` runs once at startup, when the app's data folder is known.
         .setup(|app| {
             let servers_dir = app.path().app_data_dir()?.join("servers");
@@ -68,6 +71,21 @@ pub fn run() {
             let settings_path = app.path().app_data_dir()?.join("settings.json");
             app.manage(settings::SettingsStore::load(settings_path));
             tray::create(app)?;
+            // Automatic restarts after a crash (see `manager::RESTART_EVENT`).
+            let handle = app.handle().clone();
+            app.listen_any(manager::RESTART_EVENT, move |event| {
+                let Ok(id) = serde_json::from_str::<String>(event.payload()) else {
+                    return;
+                };
+                let app = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let store = app.state::<store::ServerStore>();
+                    let manager = app.state::<manager::ServerManager>();
+                    if let Err(e) = commands::start(&app, &store, &manager, &id).await {
+                        eprintln!("could not restart {id}: {}", e.message);
+                    }
+                });
+            });
             Ok(())
         })
         // Closing the window either hides it to the tray (the default), or
@@ -135,9 +153,16 @@ pub fn run() {
             commands::check_reachable,
             commands::firewall_status,
             commands::allow_firewall,
-            commands::get_whitelist,
-            commands::whitelist_add,
-            commands::whitelist_remove,
+            commands::get_players,
+            commands::set_auto_restart,
+            commands::list_log_files,
+            commands::read_log_file,
+            commands::list_backups,
+            commands::create_backup,
+            commands::delete_backup,
+            commands::restore_backup,
+            commands::open_backups_folder,
+            commands::player_action,
             commands::set_whitelist_enabled,
             commands::dismiss_notice,
         ])

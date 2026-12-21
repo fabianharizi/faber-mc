@@ -16,7 +16,8 @@ use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
 use crate::{
-    fabric, install, java, mojang, paper, playit, port_forward, properties, system, whitelist,
+    backups, fabric, install, java, logs, mojang, paper, players, playit, port_forward, properties,
+    system,
 };
 
 /// An error the user can fix, shown as is.
@@ -170,6 +171,9 @@ pub async fn delete_server(
     let config = store.get(&id).await?;
     store.delete(&id).await?;
     crate::tray::refresh(&app);
+    if let Err(e) = backups::delete_all(&app, &id).await {
+        eprintln!("could not delete the backups of {id}: {e:#}");
+    }
     // Free its playit.gg tunnel, so it doesn't use up one of the account's
     // tunnels. Best effort: the server is gone either way.
     if let Err(e) = playit::remove_tunnel(&app, &config).await {
@@ -198,21 +202,24 @@ pub async fn set_sharing(
 // ---- Whitelist and security notices ----------------------------------------
 
 #[tauri::command]
-pub async fn get_whitelist(
+pub async fn get_players(
     store: State<'_, ServerStore>,
     id: String,
-) -> CommandResult<Vec<whitelist::Entry>> {
-    Ok(whitelist::read(&store.server_dir(&id)?).await?)
+) -> CommandResult<players::PlayersView> {
+    Ok(players::view(&store.server_dir(&id)?).await?)
 }
 
+/// Whitelist, op, ban, kick... a player; returns the updated lists. A running
+/// server is told through its console so it applies right away.
 #[tauri::command]
-pub async fn whitelist_add(
+pub async fn player_action(
     app: AppHandle,
     store: State<'_, ServerStore>,
     manager: State<'_, ServerManager>,
     id: String,
     name: String,
-) -> CommandResult<Vec<whitelist::Entry>> {
+    action: players::Action,
+) -> CommandResult<players::PlayersView> {
     let name = name.trim();
     if !is_player_name(name) {
         return Err(invalid(
@@ -221,22 +228,32 @@ pub async fn whitelist_add(
     }
     let dir = store.server_dir(&id)?;
     let online_mode = property(&dir, "online-mode").await?.as_deref() != Some("false");
-    let entries = whitelist::add(&dir, name, online_mode).await?;
-    reload_whitelist(&app, &manager, &id).await;
-    Ok(entries)
-}
 
-#[tauri::command]
-pub async fn whitelist_remove(
-    app: AppHandle,
-    store: State<'_, ServerStore>,
-    manager: State<'_, ServerManager>,
-    id: String,
-    name: String,
-) -> CommandResult<Vec<whitelist::Entry>> {
-    let entries = whitelist::remove(&store.server_dir(&id)?, &name).await?;
-    reload_whitelist(&app, &manager, &id).await;
-    Ok(entries)
+    if manager.is_running(&id).await {
+        if matches!(
+            action,
+            players::Action::Whitelist | players::Action::Op | players::Action::Ban
+        ) {
+            players::check_exists(&dir, name, online_mode).await?;
+        }
+        let file = action.file();
+        let before = match file {
+            Some(file) => players::modified(&dir, file).await,
+            None => None,
+        };
+        manager
+            .send_command(&app, &id, &action.command(name))
+            .await?;
+        if let Some(file) = file {
+            players::wait_for_change(&dir, file, before).await;
+        }
+    } else {
+        if action == players::Action::Kick {
+            return Err(invalid("the server isn't running"));
+        }
+        players::apply_to_files(&dir, action, name, online_mode).await?;
+    }
+    Ok(players::view(&dir).await?)
 }
 
 /// Turn the whitelist on or off. Applies right away on a running server.
@@ -292,13 +309,72 @@ async fn property(server_dir: &std::path::Path, key: &str) -> anyhow::Result<Opt
         .map(|p| p.value))
 }
 
-/// A running server keeps the whitelist in memory: make it read the file.
-async fn reload_whitelist(app: &AppHandle, manager: &ServerManager, id: &str) {
-    if manager.is_active(id).await
-        && let Err(e) = manager.send_command(app, id, "whitelist reload").await
-    {
-        eprintln!("could not reload the whitelist of {id}: {e:#}");
-    }
+// ---- Logs -----------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_log_files(
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<Vec<logs::LogFile>> {
+    Ok(logs::list(&store.server_dir(&id)?).await?)
+}
+
+/// A past session or crash report, with a plain-language diagnosis if we
+/// recognize what went wrong.
+#[tauri::command]
+pub async fn read_log_file(
+    store: State<'_, ServerStore>,
+    id: String,
+    path: String,
+) -> CommandResult<logs::LogContent> {
+    logs::read(&store.server_dir(&id)?, &path)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+// ---- Backups --------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_backups(app: AppHandle, id: String) -> CommandResult<Vec<backups::BackupInfo>> {
+    Ok(backups::list(&app, &id).await?)
+}
+
+/// Works while the server runs (it saves first).
+#[tauri::command]
+pub async fn create_backup(app: AppHandle, id: String) -> CommandResult<backups::BackupInfo> {
+    backups::create(&app, &id, backups::Kind::Manual)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+#[tauri::command]
+pub async fn delete_backup(app: AppHandle, id: String, file: String) -> CommandResult<()> {
+    Ok(backups::delete(&app, &id, &file).await?)
+}
+
+#[tauri::command]
+pub async fn restore_backup(
+    app: AppHandle,
+    manager: State<'_, ServerManager>,
+    id: String,
+    file: String,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "restoring a backup").await?;
+    backups::restore(&app, &id, &file)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+#[tauri::command]
+pub async fn open_backups_folder(app: AppHandle, id: String) -> CommandResult<()> {
+    let dir = backups::folder(&app, &id)?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(anyhow::Error::from)?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(anyhow::Error::from)?;
+    Ok(())
 }
 
 /// Port forwarding for the running servers that use it, by server id.
@@ -371,9 +447,21 @@ pub async fn update_launch_settings(
     Ok(store.set_launch_settings(&id, memory_mb, jvm_args).await?)
 }
 
+/// Start the server again by itself after a crash (with a limit).
+#[tauri::command]
+pub async fn set_auto_restart(
+    store: State<'_, ServerStore>,
+    id: String,
+    enabled: bool,
+) -> CommandResult<ServerConfig> {
+    Ok(store.update(&id, |c| c.auto_restart = enabled).await?)
+}
+
 /// Switch the server to another Minecraft version; the next start installs it.
 #[tauri::command]
 pub async fn change_version(
+    app: AppHandle,
+    settings: State<'_, SettingsStore>,
     store: State<'_, ServerStore>,
     manager: State<'_, ServerManager>,
     id: String,
@@ -386,6 +474,14 @@ pub async fn change_version(
         return Err(invalid(format!(
             "{version} isn't available for this server type"
         )));
+    }
+    // A new version can't always open an older world the same way: keep a
+    // copy (if there is a world yet).
+    let has_world = store.get(&id).await?.last_started_at.is_some();
+    if has_world && settings.get().backup_before_update {
+        backups::create(&app, &id, backups::Kind::BeforeUpdate)
+            .await
+            .map_err(|e| invalid(format!("the backup before updating failed: {e:#}")))?;
     }
     Ok(store.set_version(&id, &version).await?)
 }
@@ -542,6 +638,9 @@ pub(crate) async fn start(
     id: &str,
 ) -> CommandResult<()> {
     let id = id.to_string();
+    if backups::is_busy(app, &id) {
+        return Err(invalid("wait for the backup or restore to finish"));
+    }
     let config = store.get(&id).await?;
     let Some(installed) = config.installed() else {
         return Err(invalid("install the server first"));
