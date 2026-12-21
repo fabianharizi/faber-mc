@@ -7,8 +7,10 @@
 //! - **Linux:** each server asks the kernel to send it SIGTERM when its parent
 //!   dies (`PR_SET_PDEATHSIG`). Java treats SIGTERM like `stop`, so the
 //!   world is even saved.
-//! - **macOS:** no equivalent built in; handled in Step 7 together with the
-//!   rest of the macOS work.
+//! - **macOS:** there's no parent-death signal, so each server gets a tiny
+//!   watchdog: a shell loop that checks once a second whether the app is
+//!   still alive, and sends the server SIGTERM if it isn't. It ends by itself
+//!   when the server does. Being a separate process, it outlives a crash.
 //!
 //! On a normal quit the app stops servers properly (see `ServerManager::stop_all`);
 //! this module is only the safety net.
@@ -75,7 +77,7 @@ mod imp {
         if let (Some(job), Some(process)) = (job(), child.raw_handle()) {
             let ok = unsafe { AssignProcessToJobObject(job.0, process as HANDLE) };
             if ok == 0 {
-                eprintln!("warning: could not add server process to the job object");
+                log::warn!("could not add server process to the job object");
             }
         }
     }
@@ -102,11 +104,49 @@ mod imp {
     pub fn attach(_child: &Child) {}
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(all(unix, not(target_os = "linux")))]
+mod imp {
+    use std::process::Stdio;
+
+    use tokio::process::{Child, Command};
+
+    /// `$1` = the app's process id, `$2` = the server's. `kill -0` only
+    /// checks that a process exists.
+    const WATCHDOG: &str = r#"while kill -0 "$1" 2>/dev/null; do
+  kill -0 "$2" 2>/dev/null || exit 0
+  sleep 1
+done
+kill -TERM "$2" 2>/dev/null"#;
+
+    pub fn configure(_cmd: &mut Command) {}
+
+    pub fn attach(child: &Child) {
+        let Some(server) = child.id() else {
+            return;
+        };
+        let spawned = std::process::Command::new("/bin/sh")
+            .args(["-c", WATCHDOG, "faber-watchdog"])
+            .arg(std::process::id().to_string())
+            .arg(server.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        match spawned {
+            // Wait for it on a thread, so it doesn't linger as a zombie
+            // after it exits while the app still runs.
+            Ok(mut watchdog) => {
+                std::thread::spawn(move || watchdog.wait());
+            }
+            Err(e) => log::warn!("could not start the server watchdog: {e}"),
+        }
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
 mod imp {
     use tokio::process::{Child, Command};
 
-    // TODO(Step 7): macOS has no parent-death signal; needs a small watchdog.
     pub fn configure(_cmd: &mut Command) {}
     pub fn attach(_child: &Child) {}
 }

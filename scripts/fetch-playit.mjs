@@ -4,25 +4,47 @@
 //
 // Usage: pnpm fetch:playit            (for this machine)
 //        pnpm fetch:playit <triple>   (e.g. in CI for another target)
-import { execSync } from "node:child_process";
+//
+// GitHub publishes a SHA-256 for every release asset; for macOS that's the
+// .tar.gz, which is verified before playitd is unpacked from it.
+import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLAYIT_VERSION = "v2.1.1";
 
-// Release asset to use for each Rust target triple.
-// TODO(step 0.5): macOS (inside playit-macos-universal.tar.gz) and Linux
-// (check which asset contains playitd) still need to be worked out.
+// Release asset for each Rust target triple. `inner` = the file to take out
+// of a .tar.gz. On Linux, `playit-linux-*` is playitd itself (the same file
+// the .deb installs as /opt/playit/playitd); macOS has one universal build.
 const ASSETS = {
-  "x86_64-pc-windows-msvc": "playitd-windows-x86_64-signed.exe",
+  "x86_64-pc-windows-msvc": { asset: "playitd-windows-x86_64-signed.exe" },
+  "x86_64-unknown-linux-gnu": { asset: "playit-linux-amd64" },
+  "aarch64-unknown-linux-gnu": { asset: "playit-linux-aarch64" },
+  "x86_64-apple-darwin": {
+    asset: "playit-macos-universal.tar.gz",
+    inner: "playit-macos-universal/playitd",
+  },
+  "aarch64-apple-darwin": {
+    asset: "playit-macos-universal.tar.gz",
+    inner: "playit-macos-universal/playitd",
+  },
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const triple =
   process.argv[2] ?? /host: (\S+)/.exec(execSync("rustc -vV", { encoding: "utf8" }))?.[1];
-const asset = ASSETS[triple];
+const { asset, inner } = ASSETS[triple] ?? {};
 if (!asset) {
   console.error(`No playitd asset configured for target "${triple}" yet.`);
   process.exit(1);
@@ -51,7 +73,12 @@ if (!meta?.digest?.startsWith("sha256:")) {
 }
 const expected = meta.digest.slice("sha256:".length);
 
-if (existsSync(outFile) && sha256(readFileSync(outFile)) === expected) {
+// Remembers which archive an unpacked binary came from, to skip re-downloads.
+const stamp = `${outFile}.sha256`;
+const present = inner
+  ? existsSync(outFile) && existsSync(stamp) && readFileSync(stamp, "utf8") === expected
+  : existsSync(outFile) && sha256(readFileSync(outFile)) === expected;
+if (present) {
   console.log(`playitd ${PLAYIT_VERSION} already present: ${outFile}`);
   process.exit(0);
 }
@@ -72,6 +99,18 @@ if (actual !== expected) {
 }
 
 mkdirSync(outDir, { recursive: true });
-writeFileSync(outFile, data);
+if (inner) {
+  // `tar` ships with macOS, Linux and Windows 10+.
+  const work = mkdtempSync(join(tmpdir(), "playit-"));
+  const archive = join(work, asset);
+  writeFileSync(archive, data);
+  // Relative paths: GNU tar would read "C:\\..." as a remote host.
+  execFileSync("tar", ["-xzf", asset, inner], { cwd: work });
+  writeFileSync(outFile, readFileSync(join(work, inner)));
+  writeFileSync(stamp, expected);
+  rmSync(work, { recursive: true, force: true });
+} else {
+  writeFileSync(outFile, data);
+}
 if (!ext) chmodSync(outFile, 0o755);
 console.log(`Saved ${outFile} (sha256 verified)`);

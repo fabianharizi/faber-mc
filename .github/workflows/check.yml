@@ -1,6 +1,6 @@
 # Compile check on every push / PR: makes sure the app keeps building on
 # Windows, macOS and Linux even though day-to-day testing happens on Windows.
-# It does not produce installers (that's Step 7 in docs/PLAN.md).
+# It does not produce installers; release.yml does.
 name: Check
 
 on:
@@ -59,23 +59,11 @@ jobs:
       # Type-checks the frontend and creates dist/, which the Rust build embeds.
       - run: pnpm build
 
-      - name: Get the playit agent (Windows)
-        if: runner.os == 'Windows'
+      # Tauri refuses to build if the sidecar file is missing.
+      - name: Get the playit agent
         run: pnpm fetch:playit
         env:
           GITHUB_TOKEN: ${{ github.token }}
-
-      # Tauri refuses to build if a sidecar file is missing. The real macOS and
-      # Linux playitd binaries come in Step 7; until then an empty placeholder
-      # is enough to compile.
-      - name: Placeholder playit agent (macOS / Linux)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p')
-          mkdir -p src-tauri/binaries
-          touch "src-tauri/binaries/playitd-$triple"
-          chmod +x "src-tauri/binaries/playitd-$triple"
 
       - name: Clippy
         working-directory: src-tauri

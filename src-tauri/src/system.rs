@@ -32,8 +32,27 @@ mod imp {
     }
 }
 
-// TODO(Step 7): macOS via `sysctl hw.memsize`.
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+mod imp {
+    pub fn total_memory_mb() -> Option<u64> {
+        let mut bytes: u64 = 0;
+        let mut size = std::mem::size_of::<u64>();
+        // SAFETY: the name is 0-terminated and `bytes`/`size` describe a
+        // valid 8-byte buffer, which is what `hw.memsize` returns.
+        let status = unsafe {
+            libc::sysctlbyname(
+                c"hw.memsize".as_ptr(),
+                &mut bytes as *mut u64 as *mut libc::c_void,
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        (status == 0 && bytes > 0).then_some(bytes / 1024 / 1024)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod imp {
     pub fn total_memory_mb() -> Option<u64> {
         None
