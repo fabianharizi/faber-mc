@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128@2x.png" alt="Faber logo" width="112">
+  <img src="docs/logo.png" alt="Faber logo" width="128">
 </p>
 
 <h1 align="center">Faber</h1>
