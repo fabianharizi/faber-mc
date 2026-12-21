@@ -5,8 +5,8 @@ import Layout from "@/components/Layout";
 import ErrorState from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
 import CreateServerPage from "@/pages/create/CreateServerPage";
-import ComingSoonTab from "@/pages/server/ComingSoonTab";
 import ContentTab from "@/pages/server/ContentTab";
+import WorldsTab from "@/pages/server/WorldsTab";
 import ConsoleTab from "@/pages/server/ConsoleTab";
 import OverviewTab from "@/pages/server/OverviewTab";
 import BackupsTab from "@/pages/server/BackupsTab";
@@ -48,15 +48,7 @@ export const router = createHashRouter([
           { path: "console", element: <ConsoleTab /> },
           { path: "logs", element: <LogsTab /> },
           { path: "properties", element: <PropertiesTab /> },
-          {
-            path: "worlds",
-            element: (
-              <ComingSoonTab
-                title="Worlds"
-                description="Switch between worlds, download them, and import your singleplayer worlds."
-              />
-            ),
-          },
+          { path: "worlds", element: <WorldsTab /> },
           { path: "content", element: <ContentTab /> },
           { path: "players", element: <PlayersTab /> },
           { path: "backups", element: <BackupsTab /> },

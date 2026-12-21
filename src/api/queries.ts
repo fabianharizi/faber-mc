@@ -17,6 +17,7 @@ import {
   type Sharing,
   type Platform,
   type AddonSort,
+  type WorldType,
   type Property,
   type RuntimeInfo,
   type ServerConfig,
@@ -39,6 +40,8 @@ export const keys = {
   players: (id: string) => ["players", id] as const,
   backups: (id: string) => ["backups", id] as const,
   addons: (id: string) => ["addons", id] as const,
+  worlds: (id: string) => ["worlds", id] as const,
+  singleplayerWorlds: ["singleplayerWorlds"] as const,
   addonSearch: (id: string, query: string, sort: AddonSort) =>
     ["addonSearch", id, query, sort] as const,
   logFiles: (id: string) => ["logFiles", id] as const,
@@ -401,6 +404,61 @@ export function useAddonAction(id: string) {
       }
     },
     onSettled: () => void client.invalidateQueries({ queryKey: keys.addons(id) }),
+  });
+}
+
+export function useWorlds(id: string) {
+  return useQuery({ queryKey: keys.worlds(id), queryFn: () => api.listWorlds(id) });
+}
+
+export function useSingleplayerWorlds(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.singleplayerWorlds,
+    queryFn: api.singleplayerWorlds,
+    enabled,
+  });
+}
+
+export type WorldAction =
+  | { kind: "activate" | "delete" | "export"; name: string }
+  | { kind: "create"; name: string; seed: string; levelType: WorldType }
+  | { kind: "import-singleplayer"; folder: string }
+  | { kind: "import-zip" };
+
+/** Resolves to a name or path for the toast (null when a pick was cancelled). */
+export function useWorldAction(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: WorldAction): Promise<string | null> => {
+      switch (action.kind) {
+        case "activate":
+          await api.setActiveWorld(id, action.name);
+          return action.name;
+        case "delete":
+          await api.deleteWorld(id, action.name);
+          return action.name;
+        case "export":
+          return api.exportWorld(id, action.name);
+        case "create":
+          await api.createWorld(id, {
+            name: action.name,
+            seed: action.seed,
+            levelType: action.levelType,
+          });
+          return action.name;
+        case "import-singleplayer":
+          return api.importSingleplayerWorld(id, action.folder);
+        default:
+          return api.importWorldZip(id);
+      }
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.worlds(id) });
+      // level-name (and maybe seed and type) changed.
+      void client.invalidateQueries({ queryKey: keys.properties(id) });
+      // Data packs live in the world.
+      void client.invalidateQueries({ queryKey: keys.addons(id) });
+    },
   });
 }
 

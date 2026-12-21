@@ -17,7 +17,7 @@ use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
 use crate::{
     addons, backups, fabric, install, java, logs, mojang, paper, players, playit, port_forward,
-    properties, system,
+    properties, system, worlds,
 };
 
 /// An error the user can fix, shown as is.
@@ -363,6 +363,134 @@ pub async fn restore_backup(
     backups::restore(&app, &id, &file)
         .await
         .map_err(|e| invalid(format!("{e:#}")))
+}
+
+// ---- Worlds ------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn list_worlds(
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<Vec<worlds::World>> {
+    Ok(worlds::list(&store.server_dir(&id)?).await?)
+}
+
+#[tauri::command]
+pub async fn set_active_world(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    name: String,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "switching worlds").await?;
+    worlds::set_active(&store.server_dir(&id)?, &name)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+#[tauri::command]
+pub async fn create_world(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    world: worlds::NewWorld,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "making a new world").await?;
+    worlds::create(&store.server_dir(&id)?, &world)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+/// Paper can have other worlds open too (with plugins), so this waits for a stop.
+#[tauri::command]
+pub async fn delete_world(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    name: String,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "deleting a world").await?;
+    worlds::delete(&store.server_dir(&id)?, &name)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+/// The player's own worlds from the Minecraft launcher.
+#[tauri::command]
+pub async fn singleplayer_worlds() -> CommandResult<Vec<worlds::Save>> {
+    Ok(worlds::saves().await)
+}
+
+#[tauri::command]
+pub async fn import_singleplayer_world(
+    store: State<'_, ServerStore>,
+    id: String,
+    folder: String,
+) -> CommandResult<String> {
+    worlds::import_save(&store.server_dir(&id)?, &folder)
+        .await
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+/// Asks for a .zip, then unpacks it. `None` if the user cancelled.
+#[tauri::command]
+pub async fn import_world_zip(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Choose a world (.zip)")
+        .add_filter("Minecraft world", &["zip"])
+        .pick_file(move |file| {
+            let _ = tx.send(file);
+        });
+    let Some(file) = rx.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(anyhow::Error::from)?;
+    worlds::import_zip(&store.server_dir(&id)?, &path)
+        .await
+        .map(Some)
+        .map_err(|e| invalid(format!("{e:#}")))
+}
+
+/// Zips a world into the Downloads folder and shows it. Works while the
+/// server plays it: saving pauses meanwhile, as for a backup.
+#[tauri::command]
+pub async fn export_world(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    name: String,
+) -> CommandResult<String> {
+    let dir = store.server_dir(&id)?;
+    let downloads = app.path().download_dir().map_err(anyhow::Error::from)?;
+    let playing = manager.is_running(&id).await && properties::level_name(&dir).await == name;
+    if playing {
+        if backups::is_busy(&app, &id) {
+            return Err(invalid("wait for the backup to finish"));
+        }
+        backups::pause_saving(&app, &manager, &id)
+            .await
+            .map_err(|e| invalid(format!("{e:#}")))?;
+    }
+    let result = worlds::export(&dir, &name, &downloads).await;
+    if playing {
+        let _ = manager.send_command(&app, &id, "save-on").await;
+    }
+    let zip = result.map_err(|e| invalid(format!("{e:#}")))?;
+    // Windows waits for Explorer to answer before this returns, which can
+    // take a while: don't keep the result (and the "Zipping…" toast) waiting.
+    let reveal = zip.clone();
+    std::thread::spawn(move || {
+        let _ = tauri_plugin_opener::reveal_item_in_dir(reveal);
+    });
+    Ok(zip.display().to_string())
 }
 
 // ---- Add-ons (mods, plugins, data packs) ------------------------------------

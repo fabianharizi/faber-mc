@@ -238,6 +238,22 @@ export type Backup = {
   } | null;
 };
 
+/** A world folder in the server (see `worlds.rs`). */
+export type World = {
+  name: string;
+  /** The one the server plays. */
+  active: boolean;
+  /** False for a new world that's generated on the next start. */
+  exists: boolean;
+  sizeBytes: number;
+  modifiedAt: number | null;
+};
+
+export type WorldType = "default" | "flat" | "largeBiomes" | "amplified";
+
+/** A singleplayer world from the Minecraft launcher. */
+export type SingleplayerWorld = { folder: string; modifiedAt: number | null; sizeBytes: number };
+
 /** A Modrinth project in search results. */
 export type AddonHit = {
   id: string;
@@ -344,6 +360,20 @@ export const api = {
     invoke<void>("set_addon_enabled", { id, file, enabled }),
   removeAddon: (id: string, file: string) => invoke<void>("remove_addon", { id, file }),
   updateAddon: (id: string, file: string) => invoke<void>("update_addon", { id, file }),
+  listWorlds: (id: string) => invoke<World[]>("list_worlds", { id }),
+  /** These three need the server stopped. */
+  setActiveWorld: (id: string, name: string) => invoke<void>("set_active_world", { id, name }),
+  createWorld: (id: string, world: { name: string; seed: string; levelType: WorldType }) =>
+    invoke<void>("create_world", { id, world }),
+  deleteWorld: (id: string, name: string) => invoke<void>("delete_world", { id, name }),
+  singleplayerWorlds: () => invoke<SingleplayerWorld[]>("singleplayer_worlds"),
+  /** Returns the world's name on the server. */
+  importSingleplayerWorld: (id: string, folder: string) =>
+    invoke<string>("import_singleplayer_world", { id, folder }),
+  /** Asks for a .zip first; null if the user cancelled. */
+  importWorldZip: (id: string) => invoke<string | null>("import_world_zip", { id }),
+  /** Into the Downloads folder, which opens; returns the zip's path. */
+  exportWorld: (id: string, name: string) => invoke<string>("export_world", { id, name }),
   getPlayers: (id: string) => invoke<PlayersView>("get_players", { id }),
   /** Applied through the console while running, otherwise in the files. */
   playerAction: (id: string, name: string, action: PlayerAction) =>

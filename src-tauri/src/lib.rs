@@ -28,6 +28,7 @@ mod sharing;
 mod store;
 mod system;
 mod tray;
+mod worlds;
 
 use std::sync::atomic::Ordering;
 
@@ -171,6 +172,14 @@ pub fn run() {
             commands::remove_addon,
             commands::update_addon,
             commands::add_addon_files,
+            commands::list_worlds,
+            commands::set_active_world,
+            commands::create_world,
+            commands::delete_world,
+            commands::singleplayer_worlds,
+            commands::import_singleplayer_world,
+            commands::import_world_zip,
+            commands::export_world,
             commands::player_action,
             commands::set_whitelist_enabled,
             commands::dismiss_notice,

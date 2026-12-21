@@ -271,7 +271,7 @@ fn read_manifest(zip_path: &Path) -> Result<Option<Manifest>> {
 }
 
 /// Make a running server write everything to disk, then stop it writing.
-async fn pause_saving(app: &AppHandle, manager: &ServerManager, id: &str) -> Result<()> {
+pub(crate) async fn pause_saving(app: &AppHandle, manager: &ServerManager, id: &str) -> Result<()> {
     let mut lines = manager.watch_lines();
     manager.send_command(app, id, "save-off").await?;
     manager.send_command(app, id, "save-all flush").await?;
