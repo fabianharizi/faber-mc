@@ -295,29 +295,44 @@ The last two server tabs, so a server can be more than one vanilla world, and a 
 
 ## Step 7: Release readiness
 
+Items marked ✅ are built; the rest need a real machine, an account or a decision.
+
 - **macOS and Linux support** (deferred from Step 0.5):
-  - Find the `playitd` binary for each OS (inside `playit-macos-universal.tar.gz`; which `playit-linux-*` asset contains it) and add them to `fetch-playit.mjs`.
-  - Remove the CI placeholder.
-  - macOS orphan protection: a small watchdog, since macOS has no parent-death signal (`TODO(Step 7)` in `process_guard.rs`).
-  - The computer's total memory on macOS, with `sysctl hw.memsize` (`TODO(Step 7)` in `system.rs`), so the memory slider has a limit there too.
+  - ✅ `fetch-playit.mjs` downloads `playitd` for every OS: `playitd-windows-x86_64-signed.exe`, `playit-linux-amd64`/`-aarch64` (they are `playitd` itself), and `playitd` from inside `playit-macos-universal.tar.gz`.
+  - ✅ The CI placeholder is gone: CI fetches the real binary on all three OSes.
+  - ✅ macOS orphan protection: a small watchdog.
+  - ✅ The computer's total memory on macOS, so the memory slider has a limit there too.
   - Test everything on real macOS and Linux machines or VMs: Java runtime download and extraction, process cleanup, file permissions, the tunnel.
-- **Installers:** MSI/NSIS for Windows, DMG for macOS, and AppImage, `.deb` and `.rpm` for Linux.
-- **Auto-updater:** Tauri's updater plugin, with its own signing key stored as a CI secret, and update files published on GitHub Releases.
+- ✅ **Installers:** MSI/NSIS for Windows, DMG for macOS (Apple silicon and Intel), and AppImage, `.deb` and `.rpm` for Linux. `release.yml` builds them on a `v*` tag into a draft GitHub release.
+- ✅ **Auto-updater:** Tauri's updater plugin. Update files are signed with Faber's own key (a CI secret) and published on GitHub Releases. Checks at launch and every 12 hours; installs by itself when "Update automatically" is on, otherwise a green button appears in the rail.
 - **Code signing:**
   - **Windows:** apply to SignPath Foundation (free for open-source projects). Ship unsigned until accepted.
-  - **macOS:** ship unsigned to start, with "how to open" instructions. Sign and notarize once there's a real user base ($99/yr).
+  - **macOS:** ship unsigned to start, with "how to open" instructions (in the README). Sign and notarize once there's a real user base ($99/yr).
   - **Linux:** no signing needed.
 - **Distribution:**
-  - A GitHub Releases page.
-  - winget and Scoop manifests.
+  - ✅ A GitHub Releases page (see `docs/RELEASING.md`). The repository must be public for downloads and updates.
+  - winget and Scoop manifests, once a first release exists.
   - Later, Flathub.
 - **App polish:**
-  - Start at login ("Start with Windows" / "Open at login" / "Start on login"), with Tauri's autostart plugin.
-  - A pass over the first run: empty states, the EULA, and what happens with no internet or a failed Java download.
-- **App basics:** crash and error logs in the data directory, an "Export logs" button, and an About page with licenses (Mojang EULA notice, playit BSD-2 license, third-party notices).
-- **Docs:** a README with screenshots and a troubleshooting page.
+  - ✅ Open Faber at login (Settings), starting in the tray, plus a per-server "Start when Faber opens".
+  - ✅ Only one Faber at a time: opening it again shows the window that's already running.
+  - ✅ A pass over the first run: lists that fail to load offer a retry, and a failed connection says to check the internet instead of showing technical text.
+- ✅ **License:** GPL-3.0 (`LICENSE`). Copies of Faber that are shared must stay open source; as the only copyright holder, Faber can still be offered under other terms later.
+- ✅ **App basics:** a log file in the app's log folder (warnings, crashes, errors from the window), an "Export logs" button, and a Licenses dialog (third-party notices made at build time, including playit's BSD-2 license).
+- **Docs:** ✅ a README and a troubleshooting page; screenshots still to add.
+- **Before the first release:** make the repository public, add the signing key secrets, add screenshots.
 
 **Done when:** a non-technical tester on each OS can download the app, install it and host a shared server using only the README.
+
+**Notes from building it:**
+
+- macOS has no parent-death signal, so each server gets a tiny `/bin/sh` loop that checks every second whether Faber is still alive (`kill -0`) and stops the server if it isn't. Linux keeps `PR_SET_PDEATHSIG`; Windows keeps its job object.
+- The macOS tarball is unpacked with the system `tar`, run inside the temporary folder with relative paths (GNU tar on Windows reads `C:` as a network host).
+- Logs use `tauri-plugin-log`: one `faber.log`, rotated at 2 MB with two old files kept. Panics and errors from the web page land there too. The exported zip holds the logs and a `summary.txt` with the app version, the OS, the memory and each server's type, version and settings, but no server names or addresses.
+- `scripts/notices.mjs` (`pnpm notices`) writes `public/third-party-notices.txt` from `cargo metadata`/`cargo tree` and `pnpm licenses`, with each package's license file. It's made in CI for releases and not committed.
+- The window starts hidden and is shown in `setup`, unless Faber was started at login (`--background`), so it can open in the tray.
+- Installing an update stops every server, the tunnel and the router's port mappings first, then restarts Faber. On Windows the installer runs in "passive" mode (a progress bar, no questions).
+- The update check reads `latest.json` from the latest GitHub release, so drafts are invisible until published.
 
 ---
 

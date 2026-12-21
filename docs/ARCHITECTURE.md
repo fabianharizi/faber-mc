@@ -61,7 +61,7 @@ faber/
 │   │   ├── store.rs            # server.json per server; settings.rs: settings.json
 │   │   ├── manager.rs          # running servers, status, console, auto-restart
 │   │   ├── log_parser.rs       # recognizes Done, joins/leaves, crash causes
-│   │   ├── process_guard.rs    # servers die with the app (Job Object / PDEATHSIG)
+│   │   ├── process_guard.rs    # servers die with the app (Job Object / PDEATHSIG / macOS watchdog)
 │   │   ├── install.rs          # puts the right jar in place; mojang.rs, paper.rs, fabric.rs
 │   │   ├── java.rs             # Java runtime downloads
 │   │   ├── download.rs         # downloads with SHA-1 / SHA-256 checks
@@ -76,21 +76,24 @@ faber/
 │   │   ├── addons.rs           # Modrinth search, install, updates, own files
 │   │   ├── server_import.rs    # importing an existing server folder or .zip
 │   │   ├── tray.rs             # tray icon and menu
+│   │   ├── updater.rs          # update checks and installing (GitHub Releases)
 │   │   └── system.rs, error.rs
 │   ├── binaries/               # playitd sidecar per target triple (pnpm fetch:playit)
 │   └── tauri.conf.json
-└── docs/                       # ARCHITECTURE.md, PLAN.md, spikes/
+├── scripts/                    # fetch-playit.mjs (sidecar), notices.mjs (third-party licenses)
+├── .github/workflows/          # check.yml (every push), release.yml (installers on a v* tag)
+└── docs/                       # ARCHITECTURE.md, PLAN.md, RELEASING.md, TROUBLESHOOTING.md, spikes/
 ```
 
-Tauri plugins: opener (open folders and links), notification, dialog (file and folder pickers, called from Rust so the web page needs no extra permission).
+Tauri plugins: single-instance (opening Faber again shows the running window), log (`faber.log` in the app log folder, also used by the web page for its errors), updater, autostart (open at login, with `--background` to start in the tray), opener (open folders and links), notification, dialog (file and folder pickers, called from Rust so the web page needs no extra permission).
 
 ## On-disk data
 
-Everything lives in the app data folder from Tauri's path API (`%APPDATA%\com.fabermc.faber` on Windows).
+Everything lives in the app data folder from Tauri's path API (`%APPDATA%\com.fabermc.faber` on Windows). Logs go to the app log folder instead (`%LOCALAPPDATA%\com.fabermc.faber\logs` on Windows): `faber.log`, rotated at 2 MB.
 
 ```
 <app-data>/
-├── settings.json               # app settings (close to tray, default memory, back up before updating)
+├── settings.json               # app settings (close to tray, default memory, back up before updating, update automatically)
 ├── servers/<uuid>/
 │   ├── server.json             # Faber's config for the server (below)
 │   └── …                       # the server's own files: server.jar, world/, server.properties,
@@ -132,6 +135,7 @@ The folder _is_ the server: deleting it deletes the server. `server.json` (camel
   "playitTunnelId": "…", // tunnels are matched by id, never by port
   "firstStartCommands": [], // e.g. "op <owner>", run once after the first start
   "autoRestart": false,
+  "startWithApp": false, // start this server when Faber opens
   "dismissedNotices": [],
 }
 ```
