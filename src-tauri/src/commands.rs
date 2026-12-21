@@ -16,8 +16,8 @@ use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
 use crate::{
-    backups, fabric, install, java, logs, mojang, paper, players, playit, port_forward, properties,
-    system,
+    addons, backups, fabric, install, java, logs, mojang, paper, players, playit, port_forward,
+    properties, system,
 };
 
 /// An error the user can fix, shown as is.
@@ -363,6 +363,130 @@ pub async fn restore_backup(
     backups::restore(&app, &id, &file)
         .await
         .map_err(|e| invalid(format!("{e:#}")))
+}
+
+// ---- Add-ons (mods, plugins, data packs) ------------------------------------
+
+async fn addon_kind(store: &ServerStore, id: &str) -> anyhow::Result<addons::Kind> {
+    let config = store.get(id).await?;
+    Ok(addons::kind(&store.server_dir(id)?, &config).await)
+}
+
+/// Errors from Modrinth are worth showing as they are.
+fn addon_error(e: anyhow::Error) -> CommandError {
+    invalid(format!("{e:#}"))
+}
+
+#[tauri::command]
+pub async fn search_addons(
+    store: State<'_, ServerStore>,
+    id: String,
+    query: String,
+    sort: addons::Sort,
+    offset: Option<u32>,
+) -> CommandResult<addons::SearchPage> {
+    let kind = addon_kind(&store, &id).await?;
+    addons::search(&kind, &query, sort, offset.unwrap_or(0))
+        .await
+        .map_err(addon_error)
+}
+
+#[tauri::command]
+pub async fn installed_addons(
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<addons::InstalledView> {
+    let kind = addon_kind(&store, &id).await?;
+    Ok(addons::installed(&kind).await?)
+}
+
+/// Fine while the server runs: it picks the add-on up on the next start.
+#[tauri::command]
+pub async fn install_addon(
+    store: State<'_, ServerStore>,
+    id: String,
+    project_id: String,
+) -> CommandResult<Vec<String>> {
+    let kind = addon_kind(&store, &id).await?;
+    addons::install(&kind, &project_id)
+        .await
+        .map_err(addon_error)
+}
+
+// A running server keeps its add-on files open (Windows won't let them be
+// renamed or deleted), so changing installed ones waits for it to stop.
+
+#[tauri::command]
+pub async fn set_addon_enabled(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    file: String,
+    enabled: bool,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "turning add-ons on or off").await?;
+    let kind = addon_kind(&store, &id).await?;
+    addons::set_enabled(&kind, &file, enabled)
+        .await
+        .map_err(addon_error)
+}
+
+#[tauri::command]
+pub async fn remove_addon(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    file: String,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "removing add-ons").await?;
+    let kind = addon_kind(&store, &id).await?;
+    addons::remove(&kind, &file).await.map_err(addon_error)
+}
+
+#[tauri::command]
+pub async fn update_addon(
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    file: String,
+) -> CommandResult<()> {
+    ensure_stopped(&manager, &id, "updating add-ons").await?;
+    let kind = addon_kind(&store, &id).await?;
+    addons::update(&kind, &file).await.map_err(addon_error)
+}
+
+/// Add mod / plugin / data pack files from the computer: the ones dropped on
+/// the window, or, without `paths`, ones picked in a file dialog. Works while
+/// the server runs; they load on the next start.
+#[tauri::command]
+pub async fn add_addon_files(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    id: String,
+    paths: Option<Vec<String>>,
+) -> CommandResult<addons::Added> {
+    let kind = addon_kind(&store, &id).await?;
+    let paths: Vec<std::path::PathBuf> = match paths {
+        Some(paths) => paths.into_iter().map(Into::into).collect(),
+        None => {
+            use tauri_plugin_dialog::DialogExt;
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let extension = kind.extension();
+            app.dialog()
+                .file()
+                .set_title("Choose files to add")
+                .add_filter("Add-on", &[extension])
+                .pick_files(move |files| {
+                    let _ = tx.send(files);
+                });
+            let picked = rx.await.ok().flatten().unwrap_or_default();
+            picked
+                .into_iter()
+                .filter_map(|f| f.into_path().ok())
+                .collect()
+        }
+    };
+    Ok(addons::add_files(&kind, paths).await?)
 }
 
 #[tauri::command]

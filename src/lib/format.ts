@@ -30,8 +30,16 @@ export function formatAgo(at: number, now: number) {
   return formatDate(at);
 }
 
-/** "192 MB", "1.4 GB". */
+/** "340 KB", "192 MB", "1.4 GB". */
 export function formatBytes(bytes: number) {
   const mb = bytes / (1024 * 1024);
-  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(mb))} MB`;
+  if (mb < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+/** "12.3M", "45.6K", "980". */
+export function formatCount(n: number) {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
 }

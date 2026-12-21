@@ -26,6 +26,27 @@ pub async fn read(path: &Path) -> Result<Option<Vec<Property>>> {
     }
 }
 
+/// The folder of the world the server plays (`level-name`), "world" when
+/// unset. Anything that could point outside the server's folder counts as
+/// unset.
+pub async fn level_name(server_dir: &Path) -> String {
+    read(&server_dir.join("server.properties"))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|p| p.key == "level-name")
+        .map(|p| p.value.trim().to_string())
+        .filter(|v| is_plain_name(v))
+        .unwrap_or_else(|| "world".into())
+}
+
+/// A single folder name: no separators, not `.`/`..`.
+pub fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\', ':']) && name != "." && name != ".."
+}
+
 /// Set one property (see `set_many`).
 pub async fn set(path: &Path, key: &str, value: &str) -> Result<()> {
     let change = Property {

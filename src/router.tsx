@@ -6,6 +6,7 @@ import ErrorState from "@/components/ErrorState";
 import { Button } from "@/components/ui/button";
 import CreateServerPage from "@/pages/create/CreateServerPage";
 import ComingSoonTab from "@/pages/server/ComingSoonTab";
+import ContentTab from "@/pages/server/ContentTab";
 import ConsoleTab from "@/pages/server/ConsoleTab";
 import OverviewTab from "@/pages/server/OverviewTab";
 import BackupsTab from "@/pages/server/BackupsTab";
@@ -56,17 +57,7 @@ export const router = createHashRouter([
               />
             ),
           },
-          {
-            path: "content",
-            element: (
-              <ComingSoonTab
-                title={(platform) =>
-                  ({ paper: "Plugins", fabric: "Mods" })[platform] ?? "Data packs"
-                }
-                description="Browse, install and update add-ons for this server, filtered to its version."
-              />
-            ),
-          },
+          { path: "content", element: <ContentTab /> },
           { path: "players", element: <PlayersTab /> },
           { path: "backups", element: <BackupsTab /> },
         ],

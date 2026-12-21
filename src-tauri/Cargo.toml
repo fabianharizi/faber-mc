@@ -46,6 +46,7 @@ tar = "0.4"
 tauri-plugin-notification = "2"
 # Port forwarding: asks the router to open a port (UPnP).
 igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"] }
+tauri-plugin-dialog = "2"
 
 # Orphan protection (server processes die if the app crashes), and reading
 # the taskbar's light/dark setting from the registry for the tray icon.

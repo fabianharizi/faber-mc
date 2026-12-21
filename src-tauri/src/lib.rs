@@ -5,6 +5,7 @@
 //! `invoke("name", { args })`. Long-running work reports back through events
 //! (`server-runtime`, `server-log`, `install-progress`, `playit-update`).
 
+mod addons;
 mod backups;
 mod commands;
 mod download;
@@ -58,6 +59,7 @@ pub(crate) fn request_quit(app: &AppHandle) {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(manager::ServerManager::default())
         .manage(commands::Quitting::default())
@@ -162,6 +164,13 @@ pub fn run() {
             commands::delete_backup,
             commands::restore_backup,
             commands::open_backups_folder,
+            commands::search_addons,
+            commands::installed_addons,
+            commands::install_addon,
+            commands::set_addon_enabled,
+            commands::remove_addon,
+            commands::update_addon,
+            commands::add_addon_files,
             commands::player_action,
             commands::set_whitelist_enabled,
             commands::dismiss_notice,

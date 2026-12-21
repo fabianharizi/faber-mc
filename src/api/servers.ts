@@ -238,6 +238,52 @@ export type Backup = {
   } | null;
 };
 
+/** A Modrinth project in search results. */
+export type AddonHit = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  iconUrl: string | null;
+  author: string;
+  downloads: number;
+  /** Set when it isn't made for the server's exact version: the newest
+   * version of the same line it is made for (plugins only). */
+  madeFor: string | null;
+};
+
+/** How search results are ordered. */
+export type AddonSort = "downloads" | "relevance" | "newest" | "updated";
+
+/** Files from the computer that were added, and why others weren't. */
+export type AddedFiles = { added: string[]; problems: string[] };
+
+export type AddonSearchPage = { hits: AddonHit[]; total: number };
+
+/** A mod, plugin or data pack file in the server's folder. */
+export type InstalledAddon = {
+  /** The file name (without `.disabled`); identifies it. */
+  file: string;
+  enabled: boolean;
+  sizeBytes: number;
+  /** From Modrinth, when it recognizes the file. */
+  project: {
+    id: string;
+    slug: string;
+    title: string;
+    iconUrl: string | null;
+    version: string;
+  } | null;
+  /** A newer version for this server, if there is one. */
+  update: string | null;
+};
+
+export type InstalledAddons = {
+  items: InstalledAddon[];
+  /** Modrinth couldn't be reached: names and updates are missing. */
+  offline: boolean;
+};
+
 /** A downloaded Java runtime (see `JavaRuntimeView` in commands.rs). */
 export type JavaRuntime = {
   major: number;
@@ -282,6 +328,22 @@ export const api = {
   /** The server must be stopped. Backs up the current world first. */
   restoreBackup: (id: string, file: string) => invoke<void>("restore_backup", { id, file }),
   openBackupsFolder: (id: string) => invoke<void>("open_backups_folder", { id }),
+  /** Filtered to what the server runs (loader and Minecraft version). */
+  searchAddons: (id: string, query: string, sort: AddonSort, offset: number) =>
+    invoke<AddonSearchPage>("search_addons", { id, query, sort, offset }),
+  /** Copies files in (checked to be the right kind). Without `paths`, asks
+   * for them in a file dialog. */
+  addAddonFiles: (id: string, paths?: string[]) =>
+    invoke<AddedFiles>("add_addon_files", { id, paths: paths ?? null }),
+  installedAddons: (id: string) => invoke<InstalledAddons>("installed_addons", { id }),
+  /** Also installs required dependencies; returns the files added. */
+  installAddon: (id: string, projectId: string) =>
+    invoke<string[]>("install_addon", { id, projectId }),
+  /** These three need the server stopped. */
+  setAddonEnabled: (id: string, file: string, enabled: boolean) =>
+    invoke<void>("set_addon_enabled", { id, file, enabled }),
+  removeAddon: (id: string, file: string) => invoke<void>("remove_addon", { id, file }),
+  updateAddon: (id: string, file: string) => invoke<void>("update_addon", { id, file }),
   getPlayers: (id: string) => invoke<PlayersView>("get_players", { id }),
   /** Applied through the console while running, otherwise in the files. */
   playerAction: (id: string, name: string, action: PlayerAction) =>

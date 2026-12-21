@@ -295,17 +295,7 @@ async fn pause_saving(app: &AppHandle, manager: &ServerManager, id: &str) -> Res
 /// What goes in a backup: the world folders (from `level-name`, plus the
 /// separate nether and end folders Paper uses) and the settings files.
 async fn backup_roots(server_dir: &Path) -> Vec<String> {
-    let props = crate::properties::read(&server_dir.join("server.properties"))
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    let level = props
-        .iter()
-        .find(|p| p.key == "level-name")
-        .map(|p| p.value.trim().to_string())
-        .filter(|v| !v.is_empty() && !v.contains(['/', '\\']) && v != "..")
-        .unwrap_or_else(|| "world".into());
+    let level = crate::properties::level_name(server_dir).await;
     let mut roots: Vec<String> = [
         level.clone(),
         format!("{level}_nether"),
@@ -334,7 +324,11 @@ fn zip_server(server_dir: &Path, roots: &[String], manifest: &str, target: &Path
     Ok(())
 }
 
-fn add(zip: &mut zip::ZipWriter<BufWriter<File>>, base: &Path, rel: &Path) -> Result<()> {
+pub(crate) fn add(
+    zip: &mut zip::ZipWriter<BufWriter<File>>,
+    base: &Path,
+    rel: &Path,
+) -> Result<()> {
     let path = base.join(rel);
     // Zip paths always use `/`.
     let name = rel

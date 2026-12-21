@@ -1,6 +1,12 @@
 // TanStack Query hooks: they cache backend data, track loading/error state,
 // and refresh the server list automatically after a change.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   api,
   stoppedRuntime,
@@ -10,6 +16,7 @@ import {
   type PlayerAction,
   type Sharing,
   type Platform,
+  type AddonSort,
   type Property,
   type RuntimeInfo,
   type ServerConfig,
@@ -31,6 +38,9 @@ export const keys = {
   firewall: (port: number) => ["firewall", port] as const,
   players: (id: string) => ["players", id] as const,
   backups: (id: string) => ["backups", id] as const,
+  addons: (id: string) => ["addons", id] as const,
+  addonSearch: (id: string, query: string, sort: AddonSort) =>
+    ["addonSearch", id, query, sort] as const,
   logFiles: (id: string) => ["logFiles", id] as const,
   logFile: (id: string, path: string) => ["logFiles", id, path] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
@@ -343,5 +353,62 @@ export function useSetProperties() {
     mutationFn: ({ id, changes }: { id: string; changes: Property[] }) =>
       api.setProperties(id, changes),
     onSuccess: (_result, { id }) => client.invalidateQueries({ queryKey: keys.properties(id) }),
+  });
+}
+
+export function useInstalledAddons(id: string) {
+  return useQuery({ queryKey: keys.addons(id), queryFn: () => api.installedAddons(id) });
+}
+
+/** Modrinth search, 20 at a time; "load more" fetches the next page. */
+export function useAddonSearch(id: string, query: string, sort: AddonSort) {
+  return useInfiniteQuery({
+    queryKey: keys.addonSearch(id, query, sort),
+    queryFn: ({ pageParam }) => api.searchAddons(id, query, sort, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.hits.length, 0);
+      return last.hits.length > 0 && loaded < last.total ? loaded : undefined;
+    },
+    // Keep the old results on screen while typing.
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export type AddonAction =
+  | { kind: "install"; projectId: string }
+  | { kind: "enable" | "disable" | "remove" | "update"; file: string };
+
+/** Every add-on change refreshes the installed list (and backups' add-on lists). */
+export function useAddonAction(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: AddonAction): Promise<string[]> => {
+      switch (action.kind) {
+        case "install":
+          return api.installAddon(id, action.projectId);
+        case "enable":
+        case "disable":
+          await api.setAddonEnabled(id, action.file, action.kind === "enable");
+          return [];
+        case "remove":
+          await api.removeAddon(id, action.file);
+          return [];
+        default:
+          await api.updateAddon(id, action.file);
+          return [];
+      }
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: keys.addons(id) }),
+  });
+}
+
+/** Add files from the computer; `undefined` paths opens a file dialog. */
+export function useAddAddonFiles(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (paths?: string[]) => api.addAddonFiles(id, paths),
+    onSettled: () => void client.invalidateQueries({ queryKey: keys.addons(id) }),
   });
 }
