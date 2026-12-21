@@ -30,7 +30,11 @@ export type ServerConfig = {
   playitAddress: string | null;
   /** Its tunnel on the linked playit.gg account. */
   playitTunnelId: string | null;
+  /** Security notices the user closed ("whitelist", "cracked"). */
+  dismissedNotices: string[];
 };
+
+export type WhitelistEntry = { uuid: string; name: string };
 
 export type Sharing = "playit" | "portForward" | "lan";
 
@@ -220,6 +224,17 @@ export const api = {
   /** Whether Faber's Windows Firewall rule exists; null on macOS/Linux. */
   firewallStatus: (port: number) => invoke<boolean | null>("firewall_status", { port }),
   allowFirewall: (port: number) => invoke<void>("allow_firewall", { port }),
+  getWhitelist: (id: string) => invoke<WhitelistEntry[]>("get_whitelist", { id }),
+  /** Looks the player up with Mojang (unless the server allows cracked players). */
+  whitelistAdd: (id: string, name: string) =>
+    invoke<WhitelistEntry[]>("whitelist_add", { id, name }),
+  whitelistRemove: (id: string, name: string) =>
+    invoke<WhitelistEntry[]>("whitelist_remove", { id, name }),
+  /** Applies right away, also on a running server. */
+  setWhitelistEnabled: (id: string, enabled: boolean) =>
+    invoke<void>("set_whitelist_enabled", { id, enabled }),
+  dismissNotice: (id: string, notice: string) =>
+    invoke<ServerConfig>("dismiss_notice", { id, notice }),
   renameServer: (id: string, name: string) => invoke<ServerConfig>("rename_server", { id, name }),
   deleteServer: (id: string) => invoke<void>("delete_server", { id }),
   openServerFolder: (id: string) => invoke<void>("open_server_folder", { id }),

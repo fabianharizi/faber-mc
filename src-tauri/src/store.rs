@@ -89,6 +89,9 @@ pub struct ServerConfig {
     /// (like making its owner an operator). Cleared after they ran.
     #[serde(default)]
     pub first_start_commands: Vec<String>,
+    /// Security notices the user closed ("whitelist", "cracked").
+    #[serde(default)]
+    pub dismissed_notices: Vec<String>,
 }
 
 /// Banner and icon names the UI has pictures for.
@@ -245,6 +248,7 @@ impl ServerStore {
             sharing: new.sharing,
             playit_address: None,
             playit_tunnel_id: None,
+            dismissed_notices: Vec::new(),
             first_start_commands: Vec::new(),
         };
         let dir = self.dir(&config.id)?;

@@ -196,6 +196,16 @@ Already in place: the create wizard asks for the method and saves it in `server.
 - With port forwarding on a UPnP-capable router, the same works with a direct connection.
 - On a network where port forwarding can't work, the app says so and offers playit.
 
+✅
+
+**Notes from building it:**
+
+- No `SharingMethod` trait in the end: playit.gg (`playit.rs`) and port forwarding (`port_forward.rs`) each keep themselves in step with the running servers (`reconcile`, called on every status change), and LAN needs no setup at all.
+- Each server remembers its playit.gg tunnel ID, never matching tunnels by port. Deleting a server deletes its tunnel; disconnecting deletes all of Faber's tunnels (a new link gets a new agent anyway).
+- UPnP mappings use a one-hour lease renewed every 20 minutes, and are removed when the server stops or the app quits.
+- The public IP for manual port forwarding comes from ipify.org; the "Test from the internet" button asks mcsrvstat.us. Both only run when needed or asked.
+- The whitelist is edited in `whitelist.json` directly (UUIDs from Mojang, or offline UUIDs for cracked servers), then a running server is told to reload it.
+
 ---
 
 ## Step 5: Players, logs and backups

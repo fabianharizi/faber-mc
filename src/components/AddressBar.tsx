@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { ServerConfig } from "@/api/servers";
 import ChangeSharingDialog from "@/components/sharing/ChangeSharingDialog";
 import ConnectPlayitDialog from "@/components/sharing/ConnectPlayitDialog";
+import LanDialog from "@/components/sharing/LanDialog";
 import PortForwardDialog from "@/components/sharing/PortForwardDialog";
 import { useShareInfo, type ShareInfo, type ShareTone } from "@/components/sharing/shareInfo";
 import { useCopy } from "@/lib/address";
@@ -39,7 +40,7 @@ export default function AddressBar({
   const { copied, copy } = useCopy();
   const [changing, setChanging] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [forwardHelp, setForwardHelp] = useState(false);
+  const [helping, setHelping] = useState(false);
 
   return (
     <div
@@ -78,8 +79,8 @@ export default function AddressBar({
       <div className="flex items-center gap-3">
         <SharingStatus tone={info.tone}>{info.status}</SharingStatus>
         {info.help && (
-          <Button variant="ghost" size="sm" onClick={() => setForwardHelp(true)}>
-            Setup
+          <Button variant="ghost" size="sm" onClick={() => setHelping(true)}>
+            {info.help === "lan" ? "Firewall" : "Setup"}
           </Button>
         )}
         {server.sharing && (
@@ -96,13 +97,16 @@ export default function AddressBar({
         onNeedsPlayit={() => setConnecting(true)}
       />
       <ConnectPlayitDialog open={connecting} onOpenChange={setConnecting} />
-      {server.sharing === "portForward" && (
+      {info.help === "portForward" && (
         <PortForwardDialog
           server={server}
           address={info.address}
-          open={forwardHelp}
-          onOpenChange={setForwardHelp}
+          open={helping}
+          onOpenChange={setHelping}
         />
+      )}
+      {info.help === "lan" && (
+        <LanDialog server={server} open={helping} onOpenChange={setHelping} />
       )}
     </div>
   );

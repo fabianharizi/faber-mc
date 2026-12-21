@@ -6,6 +6,7 @@ import { Link, NavLink, Outlet, useMatch, useParams } from "react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import AddressBar from "@/components/AddressBar";
+import SecurityNotice from "@/components/server/SecurityNotice";
 import Banner from "@/components/Banner";
 import ErrorState from "@/components/ErrorState";
 import ServerHeader, { InstallProgressBar } from "@/components/server/ServerHeader";
@@ -116,7 +117,10 @@ export default function ServerPage() {
       <div className="flex-1 px-10 py-7">
         <Outlet context={{ server, runtime } satisfies ServerTabContext} />
       </div>
-      <AddressBar server={server} className="sticky bottom-0" />
+      <div className="sticky bottom-0">
+        <SecurityNotice server={server} />
+        <AddressBar server={server} />
+      </div>
     </div>
   );
 }

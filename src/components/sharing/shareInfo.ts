@@ -3,6 +3,7 @@
 // playit.gg state, port forwarding and the LAN address.
 import { useLanAddress, usePlayit, usePortForward, useRuntime } from "@/api/queries";
 import { isActive, type ServerConfig } from "@/api/servers";
+import { IS_WINDOWS } from "@/lib/platform";
 import { sharingName } from "./methods";
 
 export type ShareTone = "good" | "busy" | "warn" | "off";
@@ -16,8 +17,8 @@ export type ShareInfo = {
   status: string;
   /** The main button: copy the address, or a step that's still needed. */
   action: "copy" | "share" | "connectPlayit";
-  /** Port forwarding: show the "Setup" help next to the status. */
-  help?: boolean;
+  /** Which help dialog the button next to the status opens, if any. */
+  help?: "portForward" | "lan";
 };
 
 const DEFAULT_PORT = 25565;
@@ -52,6 +53,8 @@ export function useShareInfo(server: ServerConfig): ShareInfo {
         tone: ip ? (active ? "good" : "off") : "warn",
         status: ip ? (active ? "Open on your network" : "LAN only") : "Not connected to a network",
         action: "copy",
+        // The firewall is what usually blocks LAN players, and only Windows needs a rule.
+        help: IS_WINDOWS ? "lan" : undefined,
       };
     }
 
@@ -63,7 +66,7 @@ export function useShareInfo(server: ServerConfig): ShareInfo {
         label,
         address: ip ? withPort(ip, server.port) : null,
         action: "copy" as const,
-        help: true,
+        help: "portForward" as const,
       };
       if (!active || !forward) {
         return { ...base, tone: "off", status: "Opens on your router when the server starts" };

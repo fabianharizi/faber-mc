@@ -15,7 +15,9 @@ use crate::manager::{Launch, RuntimeInfo, ServerManager};
 use crate::properties::Property;
 use crate::settings::{AppSettings, SettingsStore};
 use crate::store::{NewServer, Platform, ServerConfig, ServerStore, Sharing};
-use crate::{fabric, install, java, mojang, paper, playit, port_forward, properties, system};
+use crate::{
+    fabric, install, java, mojang, paper, playit, port_forward, properties, system, whitelist,
+};
 
 /// An error the user can fix, shown as is.
 fn invalid(message: impl Into<String>) -> CommandError {
@@ -191,6 +193,112 @@ pub async fn set_sharing(
     playit::reconcile(&app);
     port_forward::reconcile(&app);
     Ok(config)
+}
+
+// ---- Whitelist and security notices ----------------------------------------
+
+#[tauri::command]
+pub async fn get_whitelist(
+    store: State<'_, ServerStore>,
+    id: String,
+) -> CommandResult<Vec<whitelist::Entry>> {
+    Ok(whitelist::read(&store.server_dir(&id)?).await?)
+}
+
+#[tauri::command]
+pub async fn whitelist_add(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    name: String,
+) -> CommandResult<Vec<whitelist::Entry>> {
+    let name = name.trim();
+    if !is_player_name(name) {
+        return Err(invalid(
+            "Minecraft names are 3 to 16 letters, numbers or underscores",
+        ));
+    }
+    let dir = store.server_dir(&id)?;
+    let online_mode = property(&dir, "online-mode").await?.as_deref() != Some("false");
+    let entries = whitelist::add(&dir, name, online_mode).await?;
+    reload_whitelist(&app, &manager, &id).await;
+    Ok(entries)
+}
+
+#[tauri::command]
+pub async fn whitelist_remove(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    name: String,
+) -> CommandResult<Vec<whitelist::Entry>> {
+    let entries = whitelist::remove(&store.server_dir(&id)?, &name).await?;
+    reload_whitelist(&app, &manager, &id).await;
+    Ok(entries)
+}
+
+/// Turn the whitelist on or off. Applies right away on a running server.
+#[tauri::command]
+pub async fn set_whitelist_enabled(
+    app: AppHandle,
+    store: State<'_, ServerStore>,
+    manager: State<'_, ServerManager>,
+    id: String,
+    enabled: bool,
+) -> CommandResult<()> {
+    let value = enabled.to_string();
+    let changes = ["white-list", "enforce-whitelist"].map(|key| Property {
+        key: key.into(),
+        value: value.clone(),
+    });
+    properties::set_many(&store.server_dir(&id)?.join("server.properties"), &changes).await?;
+    // Saved either way; a server that's still installing reads it on start.
+    let command = if enabled {
+        "whitelist on"
+    } else {
+        "whitelist off"
+    };
+    if manager.is_active(&id).await
+        && let Err(e) = manager.send_command(&app, &id, command).await
+    {
+        eprintln!("could not switch the whitelist of {id} live: {e:#}");
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn dismiss_notice(
+    store: State<'_, ServerStore>,
+    id: String,
+    notice: String,
+) -> CommandResult<ServerConfig> {
+    Ok(store
+        .update(&id, |c| {
+            if !c.dismissed_notices.contains(&notice) {
+                c.dismissed_notices.push(notice);
+            }
+        })
+        .await?)
+}
+
+async fn property(server_dir: &std::path::Path, key: &str) -> anyhow::Result<Option<String>> {
+    let all = properties::read(&server_dir.join("server.properties")).await?;
+    Ok(all
+        .unwrap_or_default()
+        .into_iter()
+        .find(|p| p.key == key)
+        .map(|p| p.value))
+}
+
+/// A running server keeps the whitelist in memory: make it read the file.
+async fn reload_whitelist(app: &AppHandle, manager: &ServerManager, id: &str) {
+    if manager.is_active(id).await
+        && let Err(e) = manager.send_command(app, id, "whitelist reload").await
+    {
+        eprintln!("could not reload the whitelist of {id}: {e:#}");
+    }
 }
 
 /// Port forwarding for the running servers that use it, by server id.

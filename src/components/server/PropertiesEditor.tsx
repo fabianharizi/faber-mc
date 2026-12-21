@@ -24,6 +24,7 @@ import { useProperties, useRestartServer, useSetProperties } from "@/api/queries
 import { api, type ServerConfig, type ServerStatus } from "@/api/servers";
 import { useCopy } from "@/lib/address";
 import { cn } from "@/lib/utils";
+import WhitelistDialog from "./WhitelistDialog";
 
 /** Inputs here: the design's 44px fields on the darkest grey. */
 const FIELD = "h-11 rounded border-border-strong bg-rail px-3 text-sm dark:bg-rail md:text-sm";
@@ -312,7 +313,9 @@ function SimpleView({ server }: { server: ServerConfig }) {
           k="white-list"
           title="Whitelist"
           description="Only players on the whitelist can join."
-        />
+        >
+          {() => <WhitelistButton server={server} />}
+        </Toggle>
         <Toggle
           k="online-mode"
           invert
@@ -443,6 +446,20 @@ function SimpleView({ server }: { server: ServerConfig }) {
           description="Don't show who is online in the multiplayer server list."
         />
       </Section>
+    </>
+  );
+}
+
+function WhitelistButton({ server }: { server: ServerConfig }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div>
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          Manage whitelist
+        </Button>
+      </div>
+      <WhitelistDialog server={server} open={open} onOpenChange={setOpen} />
     </>
   );
 }

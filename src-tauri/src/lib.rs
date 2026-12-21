@@ -24,6 +24,7 @@ mod sharing;
 mod store;
 mod system;
 mod tray;
+mod whitelist;
 
 use std::sync::atomic::Ordering;
 
@@ -134,6 +135,11 @@ pub fn run() {
             commands::check_reachable,
             commands::firewall_status,
             commands::allow_firewall,
+            commands::get_whitelist,
+            commands::whitelist_add,
+            commands::whitelist_remove,
+            commands::set_whitelist_enabled,
+            commands::dismiss_notice,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

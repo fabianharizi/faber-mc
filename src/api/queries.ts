@@ -28,6 +28,7 @@ export const keys = {
   /** Kept fresh by `port-forward-update` events. */
   portForward: ["portForward"] as const,
   firewall: (port: number) => ["firewall", port] as const,
+  whitelist: (id: string) => ["whitelist", id] as const,
   /** Live state of all servers, keyed by id. Kept fresh by `server-runtime` events. */
   runtimes: ["runtimes"] as const,
 };
@@ -201,6 +202,36 @@ export function usePortForward() {
 
 export function useFirewallStatus(port: number) {
   return useQuery({ queryKey: keys.firewall(port), queryFn: () => api.firewallStatus(port) });
+}
+
+export function useWhitelist(id: string) {
+  return useQuery({ queryKey: keys.whitelist(id), queryFn: () => api.getWhitelist(id) });
+}
+
+/** Add or remove a player; the backend returns the new list. */
+export function useEditWhitelist(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, add }: { name: string; add: boolean }) =>
+      add ? api.whitelistAdd(id, name) : api.whitelistRemove(id, name),
+    onSuccess: (list) => client.setQueryData(keys.whitelist(id), list),
+  });
+}
+
+export function useSetWhitelistEnabled(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => api.setWhitelistEnabled(id, enabled),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.properties(id) }),
+  });
+}
+
+export function useDismissNotice() {
+  const setServer = useSetServer();
+  return useMutation({
+    mutationFn: ({ id, notice }: { id: string; notice: string }) => api.dismissNotice(id, notice),
+    onSuccess: setServer,
+  });
 }
 
 export function useSetSharing() {

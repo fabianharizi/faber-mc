@@ -1,7 +1,6 @@
 // Port forwarding help for one server: what the router said, the values to
 // enter when forwarding by hand, Windows Firewall, and a test from outside.
 import { useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,9 +12,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { keys, useFirewallStatus, usePortForward, useRuntime, useSetSharing } from "@/api/queries";
+import { usePortForward, useRuntime, useSetSharing } from "@/api/queries";
 import { api, isActive, type ServerConfig } from "@/api/servers";
 import { errorMessage } from "@/api/errors";
+import FirewallRow from "./FirewallRow";
 
 export default function PortForwardDialog({
   server,
@@ -161,48 +161,6 @@ function Value({ name, children }: { name: string; children: ReactNode }) {
       <dt className="text-muted-foreground">{name}</dt>
       <dd className="cursor-text font-mono select-text">{children}</dd>
     </>
-  );
-}
-
-/** Windows only: add an inbound rule so the firewall doesn't block players. */
-function FirewallRow({ port }: { port: number }) {
-  const client = useQueryClient();
-  const status = useFirewallStatus(port);
-  const [busy, setBusy] = useState(false);
-  if (status.data === null || status.data === undefined) return null;
-
-  const allow = () => {
-    setBusy(true);
-    api
-      .allowFirewall(port)
-      .then(() => {
-        toast.success(`Windows Firewall now allows port ${port}`);
-        return client.invalidateQueries({ queryKey: keys.firewall(port) });
-      })
-      .catch((e: unknown) => toast.error(errorMessage(e)))
-      .finally(() => setBusy(false));
-  };
-
-  return (
-    <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded p-3.5">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <b>Windows Firewall</b>
-        <span className="text-muted-foreground text-xs">
-          {status.data
-            ? `Players are allowed in on port ${port}.`
-            : "Windows may block players from outside. Allowing the port needs admin rights once."}
-        </span>
-      </div>
-      {status.data ? (
-        <span className="text-green-text flex items-center gap-1.5 text-xs font-bold">
-          <CheckIcon className="size-4" /> Allowed
-        </span>
-      ) : (
-        <Button variant="outline" size="sm" disabled={busy} onClick={allow}>
-          Allow through firewall
-        </Button>
-      )}
-    </div>
   );
 }
 
