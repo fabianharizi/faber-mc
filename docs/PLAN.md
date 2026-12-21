@@ -248,9 +248,9 @@ These turn "a server that runs" into "a server you can look after" without the c
 
 ---
 
-## Step 6: Worlds and add-ons
+## Step 6: Worlds, add-ons and importing servers
 
-The last two server tabs, so a server can be more than one vanilla world.
+The last two server tabs, so a server can be more than one vanilla world, and a way to bring in servers people already have.
 
 ### 6.1 Worlds tab
 
@@ -298,6 +298,8 @@ The last two server tabs, so a server can be more than one vanilla world.
 - **macOS and Linux support** (deferred from Step 0.5):
   - Find the `playitd` binary for each OS (inside `playit-macos-universal.tar.gz`; which `playit-linux-*` asset contains it) and add them to `fetch-playit.mjs`.
   - Remove the CI placeholder.
+  - macOS orphan protection: a small watchdog, since macOS has no parent-death signal (`TODO(Step 7)` in `process_guard.rs`).
+  - The computer's total memory on macOS, with `sysctl hw.memsize` (`TODO(Step 7)` in `system.rs`), so the memory slider has a limit there too.
   - Test everything on real macOS and Linux machines or VMs: Java runtime download and extraction, process cleanup, file permissions, the tunnel.
 - **Installers:** MSI/NSIS for Windows, DMG for macOS, and AppImage, `.deb` and `.rpm` for Linux.
 - **Auto-updater:** Tauri's updater plugin, with its own signing key stored as a CI secret, and update files published on GitHub Releases.
@@ -339,5 +341,7 @@ The last two server tabs, so a server can be more than one vanilla world.
 2. Forge / NeoForge providers using their installers in headless mode.
 3. Resource stats: CPU and RAM per server, plus TPS from the logs.
 4. Scheduled restarts.
-5. A custom frp relay provider.
-6. Velocity proxy networks.
+5. Move the servers folder to another drive (the disabled "Change" button in Settings).
+6. Translations (the disabled language picker in Settings).
+7. A custom frp relay provider.
+8. Velocity proxy networks.
