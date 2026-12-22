@@ -38,6 +38,15 @@ Installed copies download updates from the repository's GitHub Releases, so the 
 
 If the workflow fails, fix the problem, then move the tag to the new commit and push it again: `git tag -d v0.2.0 && git push origin :v0.2.0`, delete the draft release, and repeat step 4.
 
+## The landing page
+
+The website in `docs/site/` (https://fabianharizi.github.io/faber-mc/) needs no change for a release: when someone opens it, it asks GitHub for the newest published release and points each download button at the right file. Two things keep that working:
+
+- The installers' names keep their endings: `x64-setup.exe`, `.msi`, `aarch64.dmg`, `x64.dmg`, `.AppImage`, `.deb`, `.rpm`. If Tauri ever names them differently, update the `pick` list in `docs/site/main.js`.
+- Releases are published as normal releases. The page (like the updater) doesn't see drafts or pre-releases.
+
+If GitHub can't be reached, the buttons fall back to the v0.1.0 files. Changes pushed to `docs/site/` go live by themselves through `.github/workflows/pages.yml`.
+
 ## Before the first public release
 
 - [x] Choose a license and add a `LICENSE` file (GPL-3.0).

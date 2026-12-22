@@ -3,3 +3,5 @@ src-tauri
 pnpm-lock.yaml
 # Design handoff from Claude Design: keep exactly as delivered.
 docs/design
+# Landing page handoff from Claude Design: keep exactly as delivered.
+docs/site
