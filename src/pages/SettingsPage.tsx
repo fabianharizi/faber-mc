@@ -406,7 +406,7 @@ function PlayitSection() {
         title={connected ? "Connected" : "Not connected"}
         description={
           connected
-            ? "Each server shared through playit.gg gets its own tunnel and address on your account."
+            ? "Each server shared through playit.gg gets its own free address on your account."
             : "Connect a free playit.gg account to share servers without touching your router. You can also do this the first time you share a server."
         }
         control={
@@ -443,8 +443,8 @@ function PlayitSection() {
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect playit.gg?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes your servers' tunnels from your playit.gg account, so their current
-              addresses stop working. If you connect again, each server gets a new address.
+              This removes your servers' addresses from your playit.gg account, so they stop
+              working. If you connect again, each server gets a new address.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -454,15 +454,10 @@ function PlayitSection() {
         </AlertDialogContent>
       </AlertDialog>
       <Row
-        title="Keep the tunnel agent running only while servers are"
+        title="Run playit.gg only while servers are"
         description="Stops playit.gg in the background when no server that uses it is running."
         control={
-          <Switch
-            size="lg"
-            aria-label="Keep the tunnel agent running only while servers are"
-            checked
-            disabled
-          />
+          <Switch size="lg" aria-label="Run playit.gg only while servers are" checked disabled />
         }
       />
     </Section>

@@ -111,7 +111,7 @@ export function useShareInfo(server: ServerConfig): ShareInfo {
           ...base,
           tone: "off",
           status: address
-            ? "Tunnel offline until the server starts"
+            ? "Address offline until the server starts"
             : "Start the server to get an address",
         };
       }
@@ -127,16 +127,16 @@ export function useShareInfo(server: ServerConfig): ShareInfo {
         };
       }
       if (view.agent.phase === "error") {
-        return { ...base, tone: "warn", status: view.agent.error ?? "The tunnel stopped working" };
+        return { ...base, tone: "warn", status: view.agent.error ?? "The address stopped working" };
       }
       if (view.agent.phase !== "running") {
         return { ...base, tone: "busy", status: "Connecting to playit.gg…" };
       }
-      if (!tunnel) return { ...base, tone: "busy", status: "Setting up the tunnel…" };
+      if (!tunnel) return { ...base, tone: "busy", status: "Setting up the address…" };
       if (tunnel.disabled) {
-        return { ...base, tone: "warn", status: "playit.gg disabled this tunnel" };
+        return { ...base, tone: "warn", status: "playit.gg turned off this address" };
       }
-      return { ...base, tone: "good", status: "Tunnel online" };
+      return { ...base, tone: "good", status: "Address online" };
     }
   }
 }

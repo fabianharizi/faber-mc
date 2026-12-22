@@ -18,7 +18,7 @@ export type SharingMethod = {
 export const SHARING_METHODS: SharingMethod[] = [
   {
     id: "playit",
-    name: "playit.gg tunnel",
+    name: "Free address from playit.gg",
     icon: CloudIcon,
     recommended: true,
     tagline: "Friends join with a short address. Works on almost any network.",

@@ -643,12 +643,12 @@ fn create_error_text(code: &str) -> String {
                 .into()
         }
         "RequiresPlayitPremium" => {
-            "your playit.gg account has no free tunnels left. Remove one on playit.gg, or use \
+            "your playit.gg account has no free addresses left. Remove one on playit.gg, or use \
              another sharing method"
                 .into()
         }
-        "AgentVersionTooOld" => "the tunnel agent is still connecting. It retries by itself".into(),
-        other => format!("playit.gg couldn't create the tunnel ({other})"),
+        "AgentVersionTooOld" => "playit.gg is still connecting. It retries by itself".into(),
+        other => format!("playit.gg couldn't create the address ({other})"),
     }
 }
 
@@ -713,7 +713,7 @@ async fn start(app: &AppHandle) -> Result<()> {
             update(app, |v| {
                 v.agent = AgentView {
                     phase: "error".into(),
-                    error: Some(format!("could not start the tunnel agent: {e}")),
+                    error: Some(format!("could not start playit.gg: {e}")),
                     ..AgentView::default()
                 }
             });
@@ -759,8 +759,8 @@ async fn start(app: &AppHandle) -> Result<()> {
         app.state::<PlayitState>().stdin.lock().await.take();
         let error = match status {
             Ok(s) if s.success() => None,
-            Ok(s) => Some(format!("the tunnel agent stopped unexpectedly ({s})")),
-            Err(e) => Some(format!("lost track of the tunnel agent: {e}")),
+            Ok(s) => Some(format!("playit.gg stopped unexpectedly ({s})")),
+            Err(e) => Some(format!("lost track of playit.gg: {e}")),
         };
         update(&app, |v| {
             v.agent = AgentView {
